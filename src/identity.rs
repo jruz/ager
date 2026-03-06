@@ -1,9 +1,16 @@
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
 
-use crate::error;
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
 
-pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, error::Error> {
+    #[error("{0}")]
+    Parse(&'static str),
+}
+
+pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, Error> {
     let file = std::fs::File::open(path)?;
     let reader = BufReader::new(file);
 
@@ -12,7 +19,7 @@ pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, error:
         .filter_map(|line| {
             let line = match line {
                 Ok(text) => text,
-                Err(err) => return Some(Err(error::Error::Io(err))),
+                Err(err) => return Some(Err(Error::Io(err))),
             };
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -21,7 +28,7 @@ pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, error:
             Some(
                 trimmed
                     .parse::<age::x25519::Identity>()
-                    .map_err(|err| error::Error::Identity(err.to_string())),
+                    .map_err(Error::Parse),
             )
         })
         .collect()
