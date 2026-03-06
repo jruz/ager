@@ -24,7 +24,18 @@ fn run() -> Result<(String, i32), error::Error> {
             let code = i32::from(!all_passed);
             (messages.join("\n"), code)
         }
-        Command::Decrypt => (decrypt::decrypt(&repo)?.join("\n"), 0_i32),
+        Command::Decrypt => {
+            let results = decrypt::decrypt(&repo)?;
+            let msg = results
+                .iter()
+                .map(|result| match result {
+                    decrypt::EntryResult::Decrypted(entry) => format!("decrypted: {entry}"),
+                    decrypt::EntryResult::Skipped(entry) => format!("skip: {entry}"),
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            (msg, 0_i32)
+        }
         Command::Encrypt => {
             let results = encrypt::encrypt(&repo)?;
             let msg = results

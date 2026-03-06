@@ -6,6 +6,11 @@ use crate::identity;
 use crate::manifest;
 use crate::repo::Repo;
 
+pub enum EntryResult {
+    Decrypted(String),
+    Skipped(String),
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -36,22 +41,22 @@ fn decrypt_file(
     Ok(())
 }
 
-pub fn decrypt(repo: &Repo) -> Result<Vec<String>, Error> {
+pub fn decrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
     let identities = identity::load_identities(&repo.identity)?;
-    let mut messages = Vec::new();
+    let mut results = Vec::new();
 
     for entry in &entries {
         let encrypted_path = repo.root.join(format!("{entry}.age"));
         if !encrypted_path.exists() {
-            messages.push(format!("skip: {entry}"));
+            results.push(EntryResult::Skipped(entry.clone()));
             continue;
         }
 
         let plain_path = repo.root.join(entry);
         decrypt_file(&encrypted_path, &plain_path, &identities)?;
-        messages.push(format!("decrypted: {entry}"));
+        results.push(EntryResult::Decrypted(entry.clone()));
     }
 
-    Ok(messages)
+    Ok(results)
 }
