@@ -10,6 +10,8 @@ mod manifest;
 mod repo;
 mod status;
 
+const EXIT_OK: i32 = 0;
+
 fn format_check_failure(failure: &check::CheckFailure) -> String {
     match failure {
         check::CheckFailure::InvalidAgeData(err) => format!("invalid .age data ({err})"),
@@ -56,7 +58,7 @@ fn run() -> Result<(String, i32), error::Error> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            (msg, 0_i32)
+            (msg, EXIT_OK)
         }
         cli::Command::Encrypt => {
             let results = encrypt::encrypt(&repo)?;
@@ -76,9 +78,9 @@ fn run() -> Result<(String, i32), error::Error> {
                 }
             }
 
-            (lines.join("\n"), 0_i32)
+            (lines.join("\n"), EXIT_OK)
         }
-        cli::Command::Init => (init::init(&repo)?, 0_i32),
+        cli::Command::Init => (init::init(&repo)?, EXIT_OK),
         cli::Command::Status => {
             let results = status::status(&repo)?;
             let msg = results
@@ -90,7 +92,7 @@ fn run() -> Result<(String, i32), error::Error> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            (msg, 0_i32)
+            (msg, EXIT_OK)
         }
     };
 
@@ -101,7 +103,7 @@ fn main() {
     match run() {
         Ok((msg, code)) => {
             println!("{msg}");
-            if code != 0_i32 {
+            if code != EXIT_OK {
                 std::process::exit(code);
             }
         }
