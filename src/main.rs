@@ -6,24 +6,27 @@ use clap::Parser as _;
 
 use crate::cli::{Cli, Command};
 
-fn run() -> Result<(), error::Error> {
+fn run() -> Result<String, error::Error> {
     let cli = Cli::parse();
     let repo = repo::discover()?;
 
-    match cli.command {
-        Command::Check => println!("check: {}", repo.manifest.display()),
-        Command::Decrypt => println!("decrypt: {}", repo.identity.display()),
-        Command::Encrypt => println!("encrypt: {}", repo.identity.display()),
-        Command::Init => println!("init: {}", repo.root.display()),
-        Command::Status => println!("status: {}", repo.gitignore.display()),
-    }
+    let msg = match cli.command {
+        Command::Check => format!("check: {}", repo.manifest.display()),
+        Command::Decrypt => format!("decrypt: {}", repo.identity.display()),
+        Command::Encrypt => format!("encrypt: {}", repo.identity.display()),
+        Command::Init => format!("init: {}", repo.root.display()),
+        Command::Status => format!("status: {}", repo.gitignore.display()),
+    };
 
-    Ok(())
+    Ok(msg)
 }
 
 fn main() {
-    if let Err(err) = run() {
-        eprintln!("error: {err}");
-        std::process::exit(1);
+    match run() {
+        Ok(msg) => println!("{msg}"),
+        Err(err) => {
+            eprintln!("error: {err}");
+            std::process::exit(1);
+        }
     }
 }
