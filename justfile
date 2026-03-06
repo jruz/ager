@@ -49,6 +49,9 @@ rust-fmt-check:
 rust-fmt-fix:
     cargo fmt --all
 
+rust-install:
+    cargo install --path . --force
+
 rust-outdated:
     cargo outdated
 
