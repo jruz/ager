@@ -12,8 +12,6 @@ mod status;
 
 use clap::Parser as _;
 
-use crate::cli::{Cli, Command};
-
 fn format_check_failure(failure: &check::CheckFailure) -> String {
     match failure {
         check::CheckFailure::InvalidAgeData(err) => format!("invalid .age data ({err})"),
@@ -23,11 +21,11 @@ fn format_check_failure(failure: &check::CheckFailure) -> String {
 }
 
 fn run() -> Result<(String, i32), error::Error> {
-    let cli = Cli::parse();
+    let cli = cli::Cli::parse();
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
-        Command::Check => {
+        cli::Command::Check => {
             let results = check::check(&repo)?;
             let all_passed = results.iter().all(|ec| ec.failures.is_empty());
             let msg = results
@@ -50,7 +48,7 @@ fn run() -> Result<(String, i32), error::Error> {
             let code = i32::from(!all_passed);
             (msg, code)
         }
-        Command::Decrypt => {
+        cli::Command::Decrypt => {
             let results = decrypt::decrypt(&repo)?;
             let msg = results
                 .iter()
@@ -62,7 +60,7 @@ fn run() -> Result<(String, i32), error::Error> {
                 .join("\n");
             (msg, 0_i32)
         }
-        Command::Encrypt => {
+        cli::Command::Encrypt => {
             let results = encrypt::encrypt(&repo)?;
             let mut lines: Vec<String> = results
                 .iter()
@@ -82,8 +80,8 @@ fn run() -> Result<(String, i32), error::Error> {
 
             (lines.join("\n"), 0_i32)
         }
-        Command::Init => (init::init(&repo)?, 0_i32),
-        Command::Status => {
+        cli::Command::Init => (init::init(&repo)?, 0_i32),
+        cli::Command::Status => {
             let results = status::status(&repo)?;
             let msg = results
                 .iter()
