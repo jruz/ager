@@ -1,6 +1,4 @@
-use clap::{Parser, Subcommand};
-
-#[derive(Subcommand)]
+#[derive(clap::Subcommand)]
 pub enum Command {
     Check,
     Decrypt,
@@ -9,7 +7,7 @@ pub enum Command {
     Status,
 }
 
-#[derive(Parser)]
+#[derive(clap::Parser)]
 #[command(about = "Manage age-encrypted files in a git repo")]
 pub struct Cli {
     #[command(subcommand)]

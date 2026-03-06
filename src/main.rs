@@ -10,8 +10,6 @@ mod manifest;
 mod repo;
 mod status;
 
-use clap::Parser as _;
-
 fn format_check_failure(failure: &check::CheckFailure) -> String {
     match failure {
         check::CheckFailure::InvalidAgeData(err) => format!("invalid .age data ({err})"),
@@ -21,7 +19,7 @@ fn format_check_failure(failure: &check::CheckFailure) -> String {
 }
 
 fn run() -> Result<(String, i32), error::Error> {
-    let cli = cli::Cli::parse();
+    let cli: cli::Cli = clap::Parser::parse();
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
