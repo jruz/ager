@@ -1,26 +1,33 @@
-use crate::error;
 use crate::manifest;
 use crate::repo::Repo;
 
-pub fn status(repo: &Repo) -> Result<Vec<String>, error::Error> {
+pub struct EntryStatus {
+    pub encrypted_exists: bool,
+    pub entry: String,
+    pub plain_exists: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+pub fn status(repo: &Repo) -> Result<Vec<EntryStatus>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
 
-    let messages = entries
-        .iter()
+    let results = entries
+        .into_iter()
         .map(|entry| {
-            let plain = if repo.root.join(entry).exists() {
-                "yes"
-            } else {
-                "no"
-            };
-            let encrypted = if repo.root.join(format!("{entry}.age")).exists() {
-                "yes"
-            } else {
-                "no"
-            };
-            format!("{entry} plain:{plain} encrypted:{encrypted}")
+            let plain_exists = repo.root.join(&entry).exists();
+            let encrypted_exists = repo.root.join(format!("{entry}.age")).exists();
+            EntryStatus {
+                encrypted_exists,
+                entry,
+                plain_exists,
+            }
         })
         .collect();
 
-    Ok(messages)
+    Ok(results)
 }

@@ -3,6 +3,7 @@ use crate::decrypt;
 use crate::encrypt;
 use crate::init;
 use crate::repo;
+use crate::status;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -23,4 +24,7 @@ pub enum Error {
 
     #[error(transparent)]
     Repo(#[from] repo::Error),
+
+    #[error(transparent)]
+    Status(#[from] status::Error),
 }

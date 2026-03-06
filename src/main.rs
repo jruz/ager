@@ -76,7 +76,19 @@ fn run() -> Result<(String, i32), error::Error> {
             (msg, 0_i32)
         }
         Command::Init => (init::init(&repo)?, 0_i32),
-        Command::Status => (status::status(&repo)?.join("\n"), 0_i32),
+        Command::Status => {
+            let results = status::status(&repo)?;
+            let msg = results
+                .iter()
+                .map(|es| {
+                    let plain = if es.plain_exists { "yes" } else { "no" };
+                    let encrypted = if es.encrypted_exists { "yes" } else { "no" };
+                    format!("{} plain:{plain} encrypted:{encrypted}", es.entry)
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            (msg, 0_i32)
+        }
     };
 
     Ok((msg, code))
