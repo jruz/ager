@@ -1,4 +1,5 @@
 mod cli;
+mod decrypt;
 mod encrypt;
 mod error;
 mod gitignore;
@@ -29,14 +30,7 @@ fn run() -> Result<String, error::Error> {
                 entries.len(),
             )
         }
-        Command::Decrypt => {
-            let identities = identity::load_identities(&repo.identity)?;
-            format!(
-                "decrypt: {} entries, {} identities",
-                entries.len(),
-                identities.len()
-            )
-        }
+        Command::Decrypt => decrypt::decrypt(&repo)?.join("\n"),
         Command::Encrypt => encrypt::encrypt(&repo)?.join("\n"),
         Command::Init => format!("init: {}", repo.root.display()),
         Command::Status => format!(
