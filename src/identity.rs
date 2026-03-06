@@ -1,4 +1,5 @@
-use std::io::{BufRead as _, BufReader};
+use std::io;
+use std::io::BufRead as _;
 use std::path::Path;
 
 #[derive(Debug, thiserror::Error)]
@@ -12,7 +13,7 @@ pub enum Error {
 
 pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, Error> {
     let file = std::fs::File::open(path)?;
-    let reader = BufReader::new(file);
+    let reader = io::BufReader::new(file);
 
     reader
         .lines()
