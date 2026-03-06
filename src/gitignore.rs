@@ -34,9 +34,11 @@ pub fn is_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io::Err
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::io::Write as _;
+    use std::path::Path;
 
-    use super::*;
+    use super::{ensure_gitignored, is_gitignored};
 
     #[test]
     fn ensure_appends_missing_entry() {
