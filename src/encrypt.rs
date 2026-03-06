@@ -7,6 +7,12 @@ use crate::identity;
 use crate::manifest;
 use crate::repo::Repo;
 
+pub enum EntryResult {
+    Encrypted(String),
+    Gitignored(String),
+    Skipped(String),
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -38,28 +44,28 @@ fn encrypt_file(
     Ok(())
 }
 
-pub fn encrypt(repo: &Repo) -> Result<Vec<String>, Error> {
+pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
     let identities = identity::load_identities(&repo.identity)?;
     let recipients: Vec<age::x25519::Recipient> =
         identities.iter().map(identity::recipient).collect();
-    let mut messages = Vec::new();
+    let mut results = Vec::new();
 
     for entry in &entries {
         let plain_path = repo.root.join(entry);
         if !plain_path.exists() {
-            messages.push(format!("skip: {entry}"));
+            results.push(EntryResult::Skipped(entry.clone()));
             continue;
         }
 
         let encrypted_path = repo.root.join(format!("{entry}.age"));
         encrypt_file(&plain_path, &encrypted_path, &recipients)?;
-        messages.push(format!("encrypted: {entry}"));
+        results.push(EntryResult::Encrypted(entry.clone()));
 
         if gitignore::ensure_gitignored(&repo.gitignore, entry)? {
-            messages.push(format!("gitignore: {entry}"));
+            results.push(EntryResult::Gitignored(entry.clone()));
         }
     }
 
-    Ok(messages)
+    Ok(results)
 }

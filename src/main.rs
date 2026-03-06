@@ -25,7 +25,19 @@ fn run() -> Result<(String, i32), error::Error> {
             (messages.join("\n"), code)
         }
         Command::Decrypt => (decrypt::decrypt(&repo)?.join("\n"), 0_i32),
-        Command::Encrypt => (encrypt::encrypt(&repo)?.join("\n"), 0_i32),
+        Command::Encrypt => {
+            let results = encrypt::encrypt(&repo)?;
+            let msg = results
+                .iter()
+                .map(|result| match result {
+                    encrypt::EntryResult::Encrypted(entry) => format!("encrypted: {entry}"),
+                    encrypt::EntryResult::Gitignored(entry) => format!("gitignore: {entry}"),
+                    encrypt::EntryResult::Skipped(entry) => format!("skip: {entry}"),
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            (msg, 0_i32)
+        }
         Command::Init => (init::init(&repo)?, 0_i32),
         Command::Status => (status::status(&repo)?.join("\n"), 0_i32),
     };
