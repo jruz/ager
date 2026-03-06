@@ -1,3 +1,4 @@
+use crate::encrypt;
 use crate::identity;
 use crate::repo;
 
@@ -6,8 +7,8 @@ pub enum Error {
     #[error("decrypt: {0}")]
     Decrypt(String),
 
-    #[error("encrypt: {0}")]
-    Encrypt(String),
+    #[error(transparent)]
+    Encrypt(#[from] encrypt::Error),
 
     #[error(transparent)]
     Identity(#[from] identity::Error),

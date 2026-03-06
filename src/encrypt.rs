@@ -2,11 +2,22 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-use crate::error;
 use crate::gitignore;
 use crate::identity;
 use crate::manifest;
 use crate::repo::Repo;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Encrypt(#[from] age::EncryptError),
+
+    #[error(transparent)]
+    Identity(#[from] identity::Error),
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
 
 fn as_recipient(recipient: &age::x25519::Recipient) -> &dyn age::Recipient {
     recipient
@@ -16,10 +27,9 @@ fn encrypt_file(
     plain_path: &Path,
     encrypted_path: &Path,
     recipients: &[age::x25519::Recipient],
-) -> Result<(), error::Error> {
+) -> Result<(), Error> {
     let plaintext = fs::read(plain_path)?;
-    let encryptor = age::Encryptor::with_recipients(recipients.iter().map(as_recipient))
-        .map_err(|err| error::Error::Encrypt(err.to_string()))?;
+    let encryptor = age::Encryptor::with_recipients(recipients.iter().map(as_recipient))?;
     let mut buf = Vec::new();
     let mut writer = encryptor.wrap_output(&mut buf)?;
     writer.write_all(&plaintext)?;
@@ -28,7 +38,7 @@ fn encrypt_file(
     Ok(())
 }
 
-pub fn encrypt(repo: &Repo) -> Result<Vec<String>, error::Error> {
+pub fn encrypt(repo: &Repo) -> Result<Vec<String>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
     let identities = identity::load_identities(&repo.identity)?;
     let recipients: Vec<age::x25519::Recipient> =
