@@ -2,10 +2,21 @@ use std::fs;
 use std::io::Read as _;
 use std::path::Path;
 
-use crate::error;
 use crate::identity;
 use crate::manifest;
 use crate::repo::Repo;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Decrypt(#[from] age::DecryptError),
+
+    #[error(transparent)]
+    Identity(#[from] identity::Error),
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
 
 fn as_identity(identity: &age::x25519::Identity) -> &dyn age::Identity {
     identity
@@ -15,20 +26,17 @@ fn decrypt_file(
     encrypted_path: &Path,
     plain_path: &Path,
     identities: &[age::x25519::Identity],
-) -> Result<(), error::Error> {
+) -> Result<(), Error> {
     let encrypted = fs::read(encrypted_path)?;
-    let decryptor =
-        age::Decryptor::new(&*encrypted).map_err(|err| error::Error::Decrypt(err.to_string()))?;
-    let mut reader = decryptor
-        .decrypt(identities.iter().map(as_identity))
-        .map_err(|err| error::Error::Decrypt(err.to_string()))?;
+    let decryptor = age::Decryptor::new(&*encrypted)?;
+    let mut reader = decryptor.decrypt(identities.iter().map(as_identity))?;
     let mut decrypted = Vec::new();
     reader.read_to_end(&mut decrypted)?;
     fs::write(plain_path, &decrypted)?;
     Ok(())
 }
 
-pub fn decrypt(repo: &Repo) -> Result<Vec<String>, error::Error> {
+pub fn decrypt(repo: &Repo) -> Result<Vec<String>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
     let identities = identity::load_identities(&repo.identity)?;
     let mut messages = Vec::new();
