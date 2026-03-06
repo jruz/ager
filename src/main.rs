@@ -16,14 +16,15 @@ fn run() -> Result<String, error::Error> {
 
     let msg = match cli.command {
         Command::Check => {
-            let ignored_count = entries
-                .iter()
-                .filter(|entry| gitignore::is_gitignored(&repo.gitignore, entry).unwrap_or(false))
-                .count();
+            let mut ignored_count = 0_u64;
+            for entry in &entries {
+                if gitignore::is_gitignored(&repo.gitignore, entry)? {
+                    ignored_count += 1;
+                }
+            }
             format!(
-                "check: {} entries, {} gitignored",
+                "check: {} entries, {ignored_count} gitignored",
                 entries.len(),
-                ignored_count
             )
         }
         Command::Decrypt => format!(

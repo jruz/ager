@@ -5,11 +5,11 @@ use std::path::Path;
 use crate::error;
 
 fn read_lines(path: &Path) -> Result<Vec<String>, error::Error> {
-    match fs::read_to_string(path) {
-        Ok(content) => Ok(content.lines().map(String::from).collect()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(err) => Err(err.into()),
+    if !path.exists() {
+        return Ok(Vec::new());
     }
+    let content = fs::read_to_string(path)?;
+    Ok(content.lines().map(String::from).collect())
 }
 
 fn contains_entry(lines: &[String], entry: &str) -> bool {
