@@ -7,7 +7,7 @@ test:
     just rust-test
 
 run:
-    rust-run
+    just rust-run
 
 watch:
     just rust-watch
