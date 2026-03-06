@@ -7,6 +7,7 @@ mod gitignore;
 mod identity;
 mod manifest;
 mod repo;
+mod status;
 
 use clap::Parser as _;
 
@@ -21,7 +22,7 @@ fn run() -> Result<String, error::Error> {
         Command::Decrypt => decrypt::decrypt(&repo)?.join("\n"),
         Command::Encrypt => encrypt::encrypt(&repo)?.join("\n"),
         Command::Init => format!("init: {}", repo.root.display()),
-        Command::Status => format!("status: {}", repo.root.display()),
+        Command::Status => status::status(&repo)?.join("\n"),
     };
 
     Ok(msg)
