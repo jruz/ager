@@ -15,8 +15,9 @@ pub fn read_manifest(path: &Path) -> Result<Vec<String>, std::io::Error> {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::path::Path;
 
-    use super::*;
+    use super::read_manifest;
 
     #[test]
     fn reads_entries_skipping_blanks_and_comments() {
