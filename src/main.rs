@@ -1,3 +1,4 @@
+mod check;
 mod cli;
 mod decrypt;
 mod encrypt;
@@ -15,29 +16,12 @@ fn run() -> Result<String, error::Error> {
     let cli = Cli::parse();
     let repo = repo::discover()?;
 
-    let entries = manifest::read_manifest(&repo.manifest)?;
-
     let msg = match cli.command {
-        Command::Check => {
-            let mut ignored_count = 0_u64;
-            for entry in &entries {
-                if gitignore::is_gitignored(&repo.gitignore, entry)? {
-                    ignored_count += 1;
-                }
-            }
-            format!(
-                "check: {} entries, {ignored_count} gitignored",
-                entries.len(),
-            )
-        }
+        Command::Check => check::check(&repo)?.join("\n"),
         Command::Decrypt => decrypt::decrypt(&repo)?.join("\n"),
         Command::Encrypt => encrypt::encrypt(&repo)?.join("\n"),
         Command::Init => format!("init: {}", repo.root.display()),
-        Command::Status => format!(
-            "status: {} entries, gitignore: {}",
-            entries.len(),
-            repo.gitignore.display()
-        ),
+        Command::Status => format!("status: {}", repo.root.display()),
     };
 
     Ok(msg)
@@ -46,6 +30,10 @@ fn run() -> Result<String, error::Error> {
 fn main() {
     match run() {
         Ok(msg) => println!("{msg}"),
+        Err(error::Error::CheckFailed(msg)) => {
+            println!("{msg}");
+            std::process::exit(1);
+        }
         Err(err) => {
             eprintln!("error: {err}");
             std::process::exit(1);
