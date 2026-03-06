@@ -1,5 +1,6 @@
 use crate::decrypt;
 use crate::encrypt;
+use crate::init;
 use crate::repo;
 
 #[derive(Debug, thiserror::Error)]
@@ -10,8 +11,8 @@ pub enum Error {
     #[error(transparent)]
     Encrypt(#[from] encrypt::Error),
 
-    #[error("init: {0}")]
-    Init(String),
+    #[error(transparent)]
+    Init(#[from] init::Error),
 
     #[error(transparent)]
     Io(#[from] std::io::Error),

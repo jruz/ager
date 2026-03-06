@@ -1,14 +1,20 @@
 use std::fs;
+use std::path::PathBuf;
 
-use crate::error;
 use crate::repo::Repo;
 
-pub fn init(repo: &Repo) -> Result<String, error::Error> {
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0} already exists")]
+    AlreadyExists(PathBuf),
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+pub fn init(repo: &Repo) -> Result<String, Error> {
     if repo.manifest.exists() {
-        return Err(error::Error::Init(format!(
-            "{} already exists",
-            repo.manifest.display()
-        )));
+        return Err(Error::AlreadyExists(repo.manifest.clone()));
     }
 
     fs::write(&repo.manifest, "")?;
