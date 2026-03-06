@@ -1,8 +1,5 @@
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{0}")]
-    CheckFailed(String),
-
     #[error("decrypt: {0}")]
     Decrypt(String),
 

@@ -11,8 +11,8 @@ fn check_entry(repo: &Repo, entry: &str) -> Result<Vec<String>, error::Error> {
 
     if encrypted_path.exists() {
         let data = fs::read(&encrypted_path)?;
-        if age::Decryptor::new(&*data).is_err() {
-            failures.push("invalid .age data".to_string());
+        if let Err(err) = age::Decryptor::new(&*data) {
+            failures.push(format!("invalid .age data ({err})"));
         }
     } else {
         failures.push("no .age file".to_string());
@@ -25,7 +25,7 @@ fn check_entry(repo: &Repo, entry: &str) -> Result<Vec<String>, error::Error> {
     Ok(failures)
 }
 
-pub fn check(repo: &Repo) -> Result<Vec<String>, error::Error> {
+pub fn check(repo: &Repo) -> Result<(Vec<String>, bool), error::Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
     let mut messages = Vec::new();
     let mut all_passed = true;
@@ -40,9 +40,5 @@ pub fn check(repo: &Repo) -> Result<Vec<String>, error::Error> {
         }
     }
 
-    if all_passed {
-        Ok(messages)
-    } else {
-        Err(error::Error::CheckFailed(messages.join("\n")))
-    }
+    Ok((messages, all_passed))
 }
