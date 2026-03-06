@@ -12,6 +12,9 @@ pub enum Error {
     #[error("identity: {0}")]
     Identity(String),
 
+    #[error("init: {0}")]
+    Init(String),
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

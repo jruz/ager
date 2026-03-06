@@ -5,6 +5,7 @@ mod encrypt;
 mod error;
 mod gitignore;
 mod identity;
+mod init;
 mod manifest;
 mod repo;
 mod status;
@@ -25,7 +26,7 @@ fn run() -> Result<(String, i32), error::Error> {
         }
         Command::Decrypt => (decrypt::decrypt(&repo)?.join("\n"), 0_i32),
         Command::Encrypt => (encrypt::encrypt(&repo)?.join("\n"), 0_i32),
-        Command::Init => (format!("init: {}", repo.root.display()), 0_i32),
+        Command::Init => (init::init(&repo)?, 0_i32),
         Command::Status => (status::status(&repo)?.join("\n"), 0_i32),
     };
 
