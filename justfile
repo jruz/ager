@@ -1,5 +1,4 @@
-install:
-    cargo install --path . --force
+# ---------------- ALIASES
 
 check:
     just rust-check
@@ -15,6 +14,8 @@ watch:
 
 fix:
     just rust-fix
+
+# ---------------- RUST
 
 rust-build:
     cargo build --all-targets
