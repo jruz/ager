@@ -55,6 +55,9 @@ rust-install:
 rust-outdated:
     cargo outdated
 
+rust-run *ARGS='':
+    cargo run -- {{ARGS}}
+
 rust-test *FILTER='':
     cargo nextest run \
         --no-tests=pass \
