@@ -1,4 +1,5 @@
 mod cli;
+mod encrypt;
 mod error;
 mod gitignore;
 mod identity;
@@ -36,17 +37,7 @@ fn run() -> Result<String, error::Error> {
                 identities.len()
             )
         }
-        Command::Encrypt => {
-            let identities = identity::load_identities(&repo.identity)?;
-            let recipient_count = identities.iter().map(identity::recipient).count();
-            for entry in &entries {
-                gitignore::ensure_gitignored(&repo.gitignore, entry)?;
-            }
-            format!(
-                "encrypt: {} entries, {recipient_count} recipients",
-                entries.len(),
-            )
-        }
+        Command::Encrypt => encrypt::encrypt(&repo)?.join("\n"),
         Command::Init => format!("init: {}", repo.root.display()),
         Command::Status => format!(
             "status: {} entries, gitignore: {}",
