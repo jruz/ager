@@ -1,7 +1,14 @@
 use std::path::PathBuf;
 use std::process;
 
-use crate::error;
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Git(String),
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
 
 pub struct Repo {
     pub gitignore: PathBuf,
@@ -10,14 +17,14 @@ pub struct Repo {
     pub root: PathBuf,
 }
 
-pub fn discover() -> Result<Repo, error::Error> {
+pub fn discover() -> Result<Repo, Error> {
     let output = process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .output()?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(error::Error::Git(stderr.trim().to_string()));
+        return Err(Error::Git(stderr.trim().to_string()));
     }
 
     let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());

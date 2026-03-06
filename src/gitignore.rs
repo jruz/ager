@@ -2,9 +2,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-use crate::error;
-
-fn read_lines(path: &Path) -> Result<Vec<String>, error::Error> {
+fn read_lines(path: &Path) -> Result<Vec<String>, std::io::Error> {
     if !path.exists() {
         return Ok(Vec::new());
     }
@@ -16,7 +14,7 @@ fn contains_entry(lines: &[String], entry: &str) -> bool {
     lines.iter().any(|line| line == entry)
 }
 
-pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, error::Error> {
+pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io::Error> {
     let lines = read_lines(gitignore)?;
     if contains_entry(&lines, entry) {
         return Ok(false);
@@ -29,7 +27,7 @@ pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, error::E
     Ok(true)
 }
 
-pub fn is_gitignored(gitignore: &Path, entry: &str) -> Result<bool, error::Error> {
+pub fn is_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io::Error> {
     let lines = read_lines(gitignore)?;
     Ok(contains_entry(&lines, entry))
 }

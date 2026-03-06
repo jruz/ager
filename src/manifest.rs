@@ -1,9 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::error;
-
-pub fn read_manifest(path: &Path) -> Result<Vec<String>, error::Error> {
+pub fn read_manifest(path: &Path) -> Result<Vec<String>, std::io::Error> {
     let content = fs::read_to_string(path)?;
     let entries = content
         .lines()
