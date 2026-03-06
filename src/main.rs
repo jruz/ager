@@ -14,15 +14,41 @@ use clap::Parser as _;
 
 use crate::cli::{Cli, Command};
 
+fn format_check_failure(failure: &check::CheckFailure) -> String {
+    match failure {
+        check::CheckFailure::InvalidAgeData(err) => format!("invalid .age data ({err})"),
+        check::CheckFailure::MissingAgeFile => "no .age file".to_string(),
+        check::CheckFailure::NotGitignored => "not gitignored".to_string(),
+    }
+}
+
 fn run() -> Result<(String, i32), error::Error> {
     let cli = Cli::parse();
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
         Command::Check => {
-            let (messages, all_passed) = check::check(&repo)?;
+            let results = check::check(&repo)?;
+            let all_passed = results.iter().all(|ec| ec.failures.is_empty());
+            let msg = results
+                .iter()
+                .map(|ec| {
+                    if ec.failures.is_empty() {
+                        format!("OK: {}", ec.entry)
+                    } else {
+                        let reasons = ec
+                            .failures
+                            .iter()
+                            .map(format_check_failure)
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!("FAIL: {} ({reasons})", ec.entry)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
             let code = i32::from(!all_passed);
-            (messages.join("\n"), code)
+            (msg, code)
         }
         Command::Decrypt => {
             let results = decrypt::decrypt(&repo)?;
