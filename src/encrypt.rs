@@ -2,14 +2,12 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-use crate::gitignore;
 use crate::identity;
 use crate::manifest;
 use crate::repo::Repo;
 
 pub enum EntryResult {
     Encrypted(String),
-    Gitignored(String),
     Skipped(String),
 }
 
@@ -61,10 +59,6 @@ pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
         let encrypted_path = repo.root.join(format!("{entry}.age"));
         encrypt_file(&plain_path, &encrypted_path, &recipients)?;
         results.push(EntryResult::Encrypted(entry.clone()));
-
-        if gitignore::ensure_gitignored(&repo.gitignore, entry)? {
-            results.push(EntryResult::Gitignored(entry.clone()));
-        }
     }
 
     Ok(results)

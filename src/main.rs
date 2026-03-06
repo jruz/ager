@@ -64,16 +64,23 @@ fn run() -> Result<(String, i32), error::Error> {
         }
         Command::Encrypt => {
             let results = encrypt::encrypt(&repo)?;
-            let msg = results
+            let mut lines: Vec<String> = results
                 .iter()
                 .map(|result| match result {
                     encrypt::EntryResult::Encrypted(entry) => format!("encrypted: {entry}"),
-                    encrypt::EntryResult::Gitignored(entry) => format!("gitignore: {entry}"),
                     encrypt::EntryResult::Skipped(entry) => format!("skip: {entry}"),
                 })
-                .collect::<Vec<_>>()
-                .join("\n");
-            (msg, 0_i32)
+                .collect();
+
+            for result in &results {
+                if let encrypt::EntryResult::Encrypted(entry) = result
+                    && gitignore::ensure_gitignored(&repo.gitignore, entry)?
+                {
+                    lines.push(format!("gitignore: {entry}"));
+                }
+            }
+
+            (lines.join("\n"), 0_i32)
         }
         Command::Init => (init::init(&repo)?, 0_i32),
         Command::Status => {
