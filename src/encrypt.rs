@@ -21,6 +21,9 @@ pub enum Error {
 
     #[error(transparent)]
     Io(#[from] std::io::Error),
+
+    #[error(transparent)]
+    Repo(#[from] crate::repo::Error),
 }
 
 fn as_recipient(recipient: &age::x25519::Recipient) -> &dyn age::Recipient {
@@ -44,7 +47,8 @@ fn encrypt_file(
 
 pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
-    let identities = identity::load_identities(&repo.identity)?;
+    let identity_path = crate::repo::resolve_identity()?;
+    let identities = identity::load_identities(&identity_path)?;
     let recipients: Vec<age::x25519::Recipient> =
         identities.iter().map(identity::recipient).collect();
     let mut results = Vec::new();
