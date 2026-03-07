@@ -51,14 +51,17 @@ std_instead_of_alloc = "allow"
 std_instead_of_core = "allow"
 str_to_string = "allow"
 struct_excessive_bools = "allow"
+print_stderr = "allow"
+print_stdout = "allow"
+tests_outside_test_module = "allow"
 
 # this project
-print_stdout = "allow"
-print_stderr = "allow"
 
 [profile.release]
 codegen-units = 1
 lto = true
 
 [dev-dependencies]
+assert_cmd = "2.1.2"
+predicates = "3.1.4"
 tempfile = "3.26.0"
