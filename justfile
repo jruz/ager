@@ -15,6 +15,9 @@ watch:
 fix:
     just rust-fix
 
+install:
+    just rust-install
+
 # ---------------- RUST
 
 rust-build:
