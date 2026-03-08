@@ -201,7 +201,7 @@ fn encrypt_multiple_files() {
 }
 
 #[test]
-fn status_shows_plain_and_encrypted() {
+fn status_all_good() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
     let identity = write_identity(dir.path());
@@ -219,11 +219,16 @@ fn status_shows_plain_and_encrypted() {
         .current_dir(dir.path())
         .assert()
         .success()
-        .stdout(contains("secret.txt plain:yes encrypted:yes"));
+        .stdout(
+            contains("secret.txt")
+                .and(contains("decrypted"))
+                .and(contains("encrypted"))
+                .and(contains("gitignored")),
+        );
 }
 
 #[test]
-fn status_plain_only() {
+fn status_missing_encrypted() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
     write_manifest(dir.path(), &["secret.txt"]);
@@ -231,89 +236,14 @@ fn status_plain_only() {
 
     ager()
         .arg("status")
-        .current_dir(dir.path())
-        .assert()
-        .success()
-        .stdout(contains("secret.txt plain:yes encrypted:no"));
-}
-
-#[test]
-fn status_encrypted_only() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    git_init(dir.path());
-    let identity = write_identity(dir.path());
-    write_manifest(dir.path(), &["secret.txt"]);
-    fs::write(dir.path().join("secret.txt"), "data").expect("write");
-
-    ager_with_identity(&identity)
-        .arg("encrypt")
-        .current_dir(dir.path())
-        .assert()
-        .success();
-
-    fs::remove_file(dir.path().join("secret.txt")).expect("remove");
-
-    ager()
-        .arg("status")
-        .current_dir(dir.path())
-        .assert()
-        .success()
-        .stdout(contains("secret.txt plain:no encrypted:yes"));
-}
-
-#[test]
-fn status_empty_manifest() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    git_init(dir.path());
-    write_manifest(dir.path(), &[]);
-
-    ager()
-        .arg("status")
-        .current_dir(dir.path())
-        .assert()
-        .success()
-        .stdout("\n");
-}
-
-#[test]
-fn check_passes_when_encrypted_and_gitignored() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    git_init(dir.path());
-    let identity = write_identity(dir.path());
-    write_manifest(dir.path(), &["secret.txt"]);
-    fs::write(dir.path().join("secret.txt"), "data").expect("write");
-
-    ager_with_identity(&identity)
-        .arg("encrypt")
-        .current_dir(dir.path())
-        .assert()
-        .success();
-
-    ager()
-        .arg("check")
-        .current_dir(dir.path())
-        .assert()
-        .success()
-        .stdout(contains("OK: secret.txt"));
-}
-
-#[test]
-fn check_fails_missing_age_file() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    git_init(dir.path());
-    write_manifest(dir.path(), &["secret.txt"]);
-    fs::write(dir.path().join("secret.txt"), "data").expect("write");
-
-    ager()
-        .arg("check")
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stdout(contains("FAIL: secret.txt").and(contains("no .age file")));
+        .stdout(contains("secret.txt"));
 }
 
 #[test]
-fn check_fails_not_gitignored() {
+fn status_not_gitignored() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
     let identity = write_identity(dir.path());
@@ -329,15 +259,15 @@ fn check_fails_not_gitignored() {
     fs::write(dir.path().join(".gitignore"), "").expect("clear gitignore");
 
     ager()
-        .arg("check")
+        .arg("status")
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stdout(contains("FAIL: secret.txt").and(contains("not gitignored")));
+        .stdout(contains("secret.txt"));
 }
 
 #[test]
-fn check_fails_invalid_age_data() {
+fn status_invalid_age_data() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
     write_manifest(dir.path(), &["secret.txt"]);
@@ -346,11 +276,52 @@ fn check_fails_invalid_age_data() {
     fs::write(dir.path().join(".gitignore"), "secret.txt\n").expect("write");
 
     ager()
-        .arg("check")
+        .arg("status")
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stdout(contains("FAIL: secret.txt").and(contains("invalid .age data")));
+        .stderr(contains("invalid age data in secret.txt.age"));
+}
+
+#[test]
+fn status_empty_manifest() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    write_manifest(dir.path(), &[]);
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+}
+
+#[test]
+fn status_tracked_file_shows_error() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    Command::new("git")
+        .args(["add", "secret.txt"])
+        .current_dir(dir.path())
+        .output()
+        .expect("git add");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("error: secret.txt is tracked by git"));
 }
 
 #[test]

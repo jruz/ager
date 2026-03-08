@@ -1,4 +1,3 @@
-mod check;
 mod cli;
 mod decrypt;
 mod encrypt;
@@ -12,12 +11,49 @@ mod status;
 
 const EXIT_OK: i32 = 0;
 
-fn format_check_failure(failure: &check::CheckFailure) -> String {
-    match failure {
-        check::CheckFailure::InvalidAgeData(err) => format!("invalid .age data ({err})"),
-        check::CheckFailure::MissingAgeFile => "no .age file".to_string(),
-        check::CheckFailure::NotGitignored => "not gitignored".to_string(),
+fn format_bool(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
+}
+
+fn format_status_table(results: &[status::EntryStatus]) -> String {
+    use comfy_table::presets::ASCII_MARKDOWN;
+    use comfy_table::{Cell, Color, ContentArrangement, Table};
+
+    let mut table = Table::new();
+    table.load_preset(ASCII_MARKDOWN);
+    table.set_content_arrangement(ContentArrangement::Dynamic);
+    table.set_header(vec!["entry", "decrypted", "encrypted", "gitignored"]);
+
+    for es in results {
+        let gitignored_cell = if es.tracked {
+            Cell::new(format_bool(es.gitignored)).fg(Color::Red)
+        } else {
+            Cell::new(format_bool(es.gitignored))
+        };
+
+        table.add_row(vec![
+            Cell::new(&es.entry),
+            Cell::new(format_bool(es.decrypted)),
+            Cell::new(format_bool(es.encrypted)),
+            gitignored_cell,
+        ]);
     }
+
+    table.to_string()
+}
+
+fn tracked_entries(results: &[status::EntryStatus]) -> Vec<&str> {
+    results
+        .iter()
+        .filter(|es| es.tracked)
+        .map(|es| es.entry.as_str())
+        .collect()
+}
+
+fn has_failure(results: &[status::EntryStatus]) -> bool {
+    results
+        .iter()
+        .any(|es| !es.encrypted || !es.gitignored || es.tracked)
 }
 
 fn run() -> Result<(String, i32), error::Error> {
@@ -25,29 +61,6 @@ fn run() -> Result<(String, i32), error::Error> {
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
-        cli::Command::Check => {
-            let results = check::check(&repo)?;
-            let all_passed = results.iter().all(|ec| ec.failures.is_empty());
-            let msg = results
-                .iter()
-                .map(|ec| {
-                    if ec.failures.is_empty() {
-                        format!("OK: {}", ec.entry)
-                    } else {
-                        let reasons = ec
-                            .failures
-                            .iter()
-                            .map(format_check_failure)
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        format!("FAIL: {} ({reasons})", ec.entry)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            let code = i32::from(!all_passed);
-            (msg, code)
-        }
         cli::Command::Decrypt => {
             let results = decrypt::decrypt(&repo)?;
             let msg = results
@@ -84,16 +97,14 @@ fn run() -> Result<(String, i32), error::Error> {
         cli::Command::Init => (init::init(&repo)?, EXIT_OK),
         cli::Command::Status => {
             let results = status::status(&repo)?;
-            let msg = results
-                .iter()
-                .map(|es| {
-                    let plain = if es.plain_exists { "yes" } else { "no" };
-                    let encrypted = if es.encrypted_exists { "yes" } else { "no" };
-                    format!("{} plain:{plain} encrypted:{encrypted}", es.entry)
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            (msg, EXIT_OK)
+            let table = format_status_table(&results);
+            let tracked = tracked_entries(&results);
+            let mut lines = vec![table];
+            for entry in &tracked {
+                lines.push(format!("\x1b[31merror: {entry} is tracked by git\x1b[0m"));
+            }
+            let code = i32::from(has_failure(&results));
+            (lines.join("\n"), code)
         }
     };
 

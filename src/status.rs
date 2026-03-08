@@ -1,33 +1,68 @@
+use std::fs;
+use std::process;
+
+use crate::gitignore;
 use crate::manifest;
 use crate::repo::Repo;
 
 pub struct EntryStatus {
-    pub encrypted_exists: bool,
+    pub decrypted: bool,
+    pub encrypted: bool,
     pub entry: String,
-    pub plain_exists: bool,
+    pub gitignored: bool,
+    pub tracked: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("invalid age data in {entry}.age: {reason}")]
+    InvalidAge { entry: String, reason: String },
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+fn is_valid_age(repo: &Repo, entry: &str) -> Result<bool, Error> {
+    let path = repo.root.join(format!("{entry}.age"));
+    if !path.exists() {
+        return Ok(false);
+    }
+    let data = fs::read(&path)?;
+    age::Decryptor::new(&*data).map_err(|err| Error::InvalidAge {
+        entry: entry.to_string(),
+        reason: err.to_string(),
+    })?;
+    Ok(true)
+}
+
+fn is_git_tracked(repo: &Repo, entry: &str) -> Result<bool, Error> {
+    let output = process::Command::new("git")
+        .args(["ls-files", "--error-unmatch", entry])
+        .current_dir(&repo.root)
+        .output()?;
+    Ok(output.status.success())
+}
+
+fn entry_status(repo: &Repo, entry: &str) -> Result<EntryStatus, Error> {
+    let decrypted = repo.root.join(entry).exists();
+    let encrypted = is_valid_age(repo, entry)?;
+    let gitignored = gitignore::is_gitignored(&repo.gitignore, entry)?;
+    let tracked = is_git_tracked(repo, entry)?;
+
+    Ok(EntryStatus {
+        decrypted,
+        encrypted,
+        entry: entry.to_string(),
+        gitignored,
+        tracked,
+    })
 }
 
 pub fn status(repo: &Repo) -> Result<Vec<EntryStatus>, Error> {
     let entries = manifest::read_manifest(&repo.manifest)?;
 
-    let results = entries
-        .into_iter()
-        .map(|entry| {
-            let plain_exists = repo.root.join(&entry).exists();
-            let encrypted_exists = repo.root.join(format!("{entry}.age")).exists();
-            EntryStatus {
-                encrypted_exists,
-                entry,
-                plain_exists,
-            }
-        })
-        .collect();
-
-    Ok(results)
+    entries
+        .iter()
+        .map(|entry| entry_status(repo, entry))
+        .collect()
 }

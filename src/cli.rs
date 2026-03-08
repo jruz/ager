@@ -1,6 +1,5 @@
 #[derive(clap::Subcommand)]
 pub enum Command {
-    Check,
     Decrypt,
     Encrypt,
     Init,
