@@ -53,32 +53,52 @@ fn write_manifest(dir: &std::path::Path, entries: &[&str]) {
 }
 
 #[test]
-fn init_creates_manifest() {
+fn init_creates_manifest_and_hook() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
+    let identity = write_identity(dir.path());
 
-    ager()
+    ager_with_identity(&identity)
         .arg("init")
         .current_dir(dir.path())
         .assert()
         .success()
-        .stdout(contains("created:"));
+        .stdout(
+            contains("\u{2713} valid encryption key")
+                .and(contains("\u{2713} .ager"))
+                .and(contains("\u{2713} pre-commit")),
+        );
 
     assert!(dir.path().join(".ager").exists());
+    assert!(dir.path().join(".git/hooks/pre-commit").exists());
+
+    let hook = fs::read_to_string(dir.path().join(".git/hooks/pre-commit")).expect("read");
+    assert!(hook.contains("ager encrypt"));
+    assert!(hook.contains("ager status"));
 }
 
 #[test]
-fn init_fails_when_manifest_exists() {
+fn init_idempotent() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
+    let identity = write_identity(dir.path());
     fs::write(dir.path().join(".ager"), "").expect("write");
+    let hooks_dir = dir.path().join(".git/hooks");
+    fs::create_dir_all(&hooks_dir).expect("mkdir");
+    fs::write(hooks_dir.join("pre-commit"), "#!/bin/sh\necho existing\n").expect("write");
 
-    ager()
+    ager_with_identity(&identity)
         .arg("init")
         .current_dir(dir.path())
         .assert()
-        .failure()
-        .stderr(contains("already exists"));
+        .success()
+        .stdout(
+            contains("\u{2713} .ager (already exists)")
+                .and(contains("\u{2713} pre-commit hook (already exists)")),
+        );
+
+    let hook = fs::read_to_string(hooks_dir.join("pre-commit")).expect("read");
+    assert!(hook.contains("existing"));
 }
 
 #[test]

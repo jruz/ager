@@ -1,23 +1,55 @@
 use std::fs;
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt as _;
 
+use crate::repo;
 use crate::repo::Repo;
+
+const PRE_COMMIT_HOOK: &str = "#!/bin/sh
+ager encrypt && ager status
+";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{0} already exists")]
-    AlreadyExists(PathBuf),
-
     #[error(transparent)]
     Io(#[from] std::io::Error),
+
+    #[error(transparent)]
+    Repo(#[from] repo::Error),
+}
+
+fn check_identity() -> Result<String, Error> {
+    let path = repo::resolve_identity()?;
+    Ok(format!(
+        "  \u{2713} valid encryption key: {}",
+        path.display()
+    ))
+}
+
+fn create_manifest(repo: &Repo) -> Result<String, Error> {
+    if repo.manifest.exists() {
+        return Ok("  \u{2713} .ager (already exists)".to_string());
+    }
+    fs::write(&repo.manifest, "")?;
+    Ok("  \u{2713} .ager".to_string())
+}
+
+fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {
+    let hooks_dir = repo.root.join(".git/hooks");
+    let hook_path = hooks_dir.join("pre-commit");
+    if hook_path.exists() {
+        return Ok("  \u{2713} pre-commit hook (already exists)".to_string());
+    }
+    fs::create_dir_all(&hooks_dir)?;
+    fs::write(&hook_path, PRE_COMMIT_HOOK)?;
+    fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755))?;
+    Ok("  \u{2713} pre-commit hook".to_string())
 }
 
 pub fn init(repo: &Repo) -> Result<String, Error> {
-    if repo.manifest.exists() {
-        return Err(Error::AlreadyExists(repo.manifest.clone()));
-    }
-
-    fs::write(&repo.manifest, "")?;
-
-    Ok(format!("created: {}", repo.manifest.display()))
+    let lines = [
+        check_identity()?,
+        create_manifest(repo)?,
+        create_pre_commit_hook(repo)?,
+    ];
+    Ok(lines.join("\n"))
 }
