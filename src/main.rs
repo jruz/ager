@@ -67,6 +67,7 @@ fn run() -> Result<(String, i32), error::Error> {
                 .map(|result| match result {
                     encrypt::EntryResult::Encrypted(entry) => format!("encrypted: {entry}"),
                     encrypt::EntryResult::Skipped(entry) => format!("skip: {entry}"),
+                    encrypt::EntryResult::Unchanged(entry) => format!("unchanged: {entry}"),
                 })
                 .collect();
 

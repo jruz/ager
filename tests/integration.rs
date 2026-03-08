@@ -379,6 +379,59 @@ fn decrypt_roundtrip_preserves_binary_content() {
 }
 
 #[test]
+fn encrypt_skips_unchanged_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+
+    let age_before = fs::read(dir.path().join("secret.txt.age")).expect("read");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("unchanged: secret.txt"));
+
+    let age_after = fs::read(dir.path().join("secret.txt.age")).expect("read");
+    assert_eq!(age_before, age_after);
+}
+
+#[test]
+fn encrypt_re_encrypts_changed_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+
+    fs::write(dir.path().join("secret.txt"), "modified").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+}
+
+#[test]
 fn encrypt_does_not_duplicate_gitignore_entry() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
