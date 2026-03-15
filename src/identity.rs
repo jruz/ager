@@ -4,23 +4,35 @@ use std::path::Path;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
 
     #[error("{0}")]
     Parse(&'static str),
 }
 
 pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, Error> {
-    let file = std::fs::File::open(path)?;
+    let file = std::fs::File::open(path).map_err(|source| Error::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
     let reader = io::BufReader::new(file);
+    let path_str = path.display().to_string();
 
     reader
         .lines()
         .filter_map(|line| {
             let line = match line {
                 Ok(text) => text,
-                Err(err) => return Some(Err(Error::Io(err))),
+                Err(source) => {
+                    return Some(Err(Error::Io {
+                        path: path_str.clone(),
+                        source,
+                    }));
+                }
             };
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {

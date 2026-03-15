@@ -1,8 +1,20 @@
 use std::fs;
 use std::path::Path;
 
-pub fn read_manifest(path: &Path) -> Result<Vec<String>, std::io::Error> {
-    let content = fs::read_to_string(path)?;
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+}
+
+pub fn read_manifest(path: &Path) -> Result<Vec<String>, Error> {
+    let content = fs::read_to_string(path).map_err(|source| Error::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
     let entries = content
         .lines()
         .map(str::trim)
@@ -39,8 +51,8 @@ mod tests {
     }
 
     #[test]
-    fn returns_io_error_for_missing_file() {
+    fn returns_error_for_missing_file() {
         let result = read_manifest(Path::new("/nonexistent/.ager"));
-        result.expect_err("expected io error for missing file");
+        result.expect_err("expected error for missing file");
     }
 }

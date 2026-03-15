@@ -24,8 +24,14 @@ pub enum Error {
     #[error(transparent)]
     Identity(#[from] identity::Error),
 
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+
     #[error(transparent)]
-    Io(#[from] std::io::Error),
+    Manifest(#[from] manifest::Error),
 
     #[error(transparent)]
     Repo(#[from] crate::repo::Error),
@@ -43,11 +49,17 @@ fn decrypt_to_bytes(
     encrypted_path: &Path,
     identities: &[age::x25519::Identity],
 ) -> Result<Vec<u8>, Error> {
-    let encrypted = fs::read(encrypted_path)?;
+    let encrypted = fs::read(encrypted_path).map_err(|source| Error::Io {
+        path: encrypted_path.display().to_string(),
+        source,
+    })?;
     let decryptor = age::Decryptor::new(&*encrypted)?;
     let mut reader = decryptor.decrypt(identities.iter().map(as_identity))?;
     let mut buf = Vec::new();
-    reader.read_to_end(&mut buf)?;
+    reader.read_to_end(&mut buf).map_err(|source| Error::Io {
+        path: encrypted_path.display().to_string(),
+        source,
+    })?;
     Ok(buf)
 }
 
@@ -59,7 +71,10 @@ fn is_unchanged(
     if !encrypted_path.exists() {
         return Ok(false);
     }
-    let plaintext = fs::read(plain_path)?;
+    let plaintext = fs::read(plain_path).map_err(|source| Error::Io {
+        path: plain_path.display().to_string(),
+        source,
+    })?;
     let decrypted = decrypt_to_bytes(encrypted_path, identities)?;
     Ok(plaintext == decrypted)
 }
@@ -69,13 +84,30 @@ fn encrypt_file(
     encrypted_path: &Path,
     recipients: &[age::x25519::Recipient],
 ) -> Result<(), Error> {
-    let plaintext = fs::read(plain_path)?;
+    let plaintext = fs::read(plain_path).map_err(|source| Error::Io {
+        path: plain_path.display().to_string(),
+        source,
+    })?;
     let encryptor = age::Encryptor::with_recipients(recipients.iter().map(as_recipient))?;
     let mut buf = Vec::new();
-    let mut writer = encryptor.wrap_output(&mut buf)?;
-    writer.write_all(&plaintext)?;
-    writer.finish()?;
-    fs::write(encrypted_path, &buf)?;
+    let mut writer = encryptor
+        .wrap_output(&mut buf)
+        .map_err(|source| Error::Io {
+            path: encrypted_path.display().to_string(),
+            source,
+        })?;
+    writer.write_all(&plaintext).map_err(|source| Error::Io {
+        path: encrypted_path.display().to_string(),
+        source,
+    })?;
+    writer.finish().map_err(|source| Error::Io {
+        path: encrypted_path.display().to_string(),
+        source,
+    })?;
+    fs::write(encrypted_path, &buf).map_err(|source| Error::Io {
+        path: encrypted_path.display().to_string(),
+        source,
+    })?;
     Ok(())
 }
 

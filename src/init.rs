@@ -10,8 +10,11 @@ ager encrypt && ager status
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
 
     #[error(transparent)]
     Repo(#[from] repo::Error),
@@ -29,7 +32,10 @@ fn create_manifest(repo: &Repo) -> Result<String, Error> {
     if repo.manifest.exists() {
         return Ok("  \u{2713} .ager (already exists)".to_string());
     }
-    fs::write(&repo.manifest, "")?;
+    fs::write(&repo.manifest, "").map_err(|source| Error::Io {
+        path: repo.manifest.display().to_string(),
+        source,
+    })?;
     Ok("  \u{2713} .ager".to_string())
 }
 
@@ -39,9 +45,20 @@ fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {
     if hook_path.exists() {
         return Ok("  \u{2713} pre-commit hook (already exists)".to_string());
     }
-    fs::create_dir_all(&hooks_dir)?;
-    fs::write(&hook_path, PRE_COMMIT_HOOK)?;
-    fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755))?;
+    fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
+        path: hooks_dir.display().to_string(),
+        source,
+    })?;
+    fs::write(&hook_path, PRE_COMMIT_HOOK).map_err(|source| Error::Io {
+        path: hook_path.display().to_string(),
+        source,
+    })?;
+    fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755)).map_err(|source| {
+        Error::Io {
+            path: hook_path.display().to_string(),
+            source,
+        }
+    })?;
     Ok("  \u{2713} pre-commit hook".to_string())
 }
 

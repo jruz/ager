@@ -15,8 +15,11 @@ pub enum Error {
     #[error(transparent)]
     Init(#[from] init::Error),
 
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
 
     #[error(transparent)]
     Repo(#[from] repo::Error),

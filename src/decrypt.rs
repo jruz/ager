@@ -19,8 +19,14 @@ pub enum Error {
     #[error(transparent)]
     Identity(#[from] identity::Error),
 
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+
     #[error(transparent)]
-    Io(#[from] std::io::Error),
+    Manifest(#[from] manifest::Error),
 
     #[error(transparent)]
     Repo(#[from] crate::repo::Error),
@@ -35,12 +41,23 @@ fn decrypt_file(
     plain_path: &Path,
     identities: &[age::x25519::Identity],
 ) -> Result<(), Error> {
-    let encrypted = fs::read(encrypted_path)?;
+    let encrypted = fs::read(encrypted_path).map_err(|source| Error::Io {
+        path: encrypted_path.display().to_string(),
+        source,
+    })?;
     let decryptor = age::Decryptor::new(&*encrypted)?;
     let mut reader = decryptor.decrypt(identities.iter().map(as_identity))?;
     let mut decrypted = Vec::new();
-    reader.read_to_end(&mut decrypted)?;
-    fs::write(plain_path, &decrypted)?;
+    reader
+        .read_to_end(&mut decrypted)
+        .map_err(|source| Error::Io {
+            path: encrypted_path.display().to_string(),
+            source,
+        })?;
+    fs::write(plain_path, &decrypted).map_err(|source| Error::Io {
+        path: plain_path.display().to_string(),
+        source,
+    })?;
     Ok(())
 }
 

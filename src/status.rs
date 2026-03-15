@@ -18,8 +18,14 @@ pub enum Error {
     #[error("invalid age data in {entry}.age: {reason}")]
     InvalidAge { entry: String, reason: String },
 
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+
     #[error(transparent)]
-    Io(#[from] std::io::Error),
+    Manifest(#[from] manifest::Error),
 }
 
 fn is_valid_age(repo: &Repo, entry: &str) -> Result<bool, Error> {
@@ -27,7 +33,10 @@ fn is_valid_age(repo: &Repo, entry: &str) -> Result<bool, Error> {
     if !path.exists() {
         return Ok(false);
     }
-    let data = fs::read(&path)?;
+    let data = fs::read(&path).map_err(|source| Error::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
     age::Decryptor::new(&*data).map_err(|err| Error::InvalidAge {
         entry: entry.to_string(),
         reason: err.to_string(),
@@ -39,14 +48,22 @@ fn is_git_tracked(repo: &Repo, entry: &str) -> Result<bool, Error> {
     let output = process::Command::new("git")
         .args(["ls-files", "--error-unmatch", entry])
         .current_dir(&repo.root)
-        .output()?;
+        .output()
+        .map_err(|source| Error::Io {
+            path: "git".to_string(),
+            source,
+        })?;
     Ok(output.status.success())
 }
 
 fn entry_status(repo: &Repo, entry: &str) -> Result<EntryStatus, Error> {
     let decrypted = repo.root.join(entry).exists();
     let encrypted = is_valid_age(repo, entry)?;
-    let gitignored = gitignore::is_gitignored(&repo.gitignore, entry)?;
+    let gitignored =
+        gitignore::is_gitignored(&repo.gitignore, entry).map_err(|source| Error::Io {
+            path: repo.gitignore.display().to_string(),
+            source,
+        })?;
     let tracked = is_git_tracked(repo, entry)?;
 
     Ok(EntryStatus {

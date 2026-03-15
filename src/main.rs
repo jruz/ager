@@ -86,7 +86,12 @@ fn run() -> Result<(String, i32), error::Error> {
 
             for result in &results {
                 if let encrypt::EntryResult::Encrypted(entry) = result
-                    && gitignore::ensure_gitignored(&repo.gitignore, entry)?
+                    && gitignore::ensure_gitignored(&repo.gitignore, entry).map_err(|source| {
+                        error::Error::Io {
+                            path: repo.gitignore.display().to_string(),
+                            source,
+                        }
+                    })?
                 {
                     lines.push(format!("gitignore: {entry}"));
                 }

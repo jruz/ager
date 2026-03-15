@@ -15,8 +15,11 @@ pub enum Error {
     )]
     IdentityNotFound,
 
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
 }
 
 pub struct Repo {
@@ -58,7 +61,11 @@ pub fn resolve_identity() -> Result<PathBuf, Error> {
 pub fn discover() -> Result<Repo, Error> {
     let output = process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
-        .output()?;
+        .output()
+        .map_err(|source| Error::Io {
+            path: "git".to_string(),
+            source,
+        })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
