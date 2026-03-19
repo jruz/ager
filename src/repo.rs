@@ -1,5 +1,5 @@
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process;
 
 #[derive(Debug, thiserror::Error)]
@@ -11,7 +11,7 @@ pub enum Error {
     HomeNotSet(#[from] std::env::VarError),
 
     #[error(
-        "no age identity file found (set SOPS_AGE_KEY_FILE or AGE_KEY_FILE, or create ~/.config/sops/age/keys.txt or ~/.config/age/keys.txt)"
+        "no age identity file found (create $XDG_CONFIG_HOME/sops/age/keys.txt or ~/.config/sops/age/keys.txt or ~/.config/age/keys.txt)"
     )]
     IdentityNotFound,
 
@@ -28,34 +28,50 @@ pub struct Repo {
     pub root: PathBuf,
 }
 
-fn from_env_vars() -> Option<PathBuf> {
-    env::var_os("SOPS_AGE_KEY_FILE")
-        .or_else(|| env::var_os("AGE_KEY_FILE"))
-        .map(PathBuf::from)
+fn config_dir() -> Result<PathBuf, Error> {
+    if let Some(xdg) = env::var_os("XDG_CONFIG_HOME") {
+        return canonicalize(&PathBuf::from(xdg));
+    }
+    let home = env::var("HOME")?;
+    Ok(PathBuf::from(home).join(".config"))
 }
 
 fn from_default_paths() -> Result<PathBuf, Error> {
-    let home = env::var("HOME")?;
-    let config = PathBuf::from(&home).join(".config");
+    let config = config_dir()?;
 
-    let sops_default = config.join("sops/age/keys.txt");
-    if sops_default.exists() {
-        return Ok(sops_default);
-    }
+    let candidates = [
+        config.join("sops/age/keys.txt"),
+        config.join("age/keys.txt"),
+    ];
 
-    let age_default = config.join("age/keys.txt");
-    if age_default.exists() {
-        return Ok(age_default);
-    }
-
-    Err(Error::IdentityNotFound)
+    candidates
+        .into_iter()
+        .find(|path| path.exists())
+        .ok_or(Error::IdentityNotFound)
 }
 
-pub fn resolve_identity() -> Result<PathBuf, Error> {
-    match from_env_vars() {
-        Some(path) => Ok(path),
-        None => from_default_paths(),
+pub fn canonicalize(path: &Path) -> Result<PathBuf, Error> {
+    path.canonicalize().map_err(|source| Error::Io {
+        path: path.display().to_string(),
+        source,
+    })
+}
+
+pub fn resolve_identity(project_identity: Option<&str>) -> Result<PathBuf, Error> {
+    if let Some(path_str) = project_identity {
+        let path = PathBuf::from(path_str);
+        if !path.exists() {
+            return Err(Error::Io {
+                path: path.display().to_string(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "identity file not found (from ager.yaml)",
+                ),
+            });
+        }
+        return Ok(path);
     }
+    from_default_paths()
 }
 
 pub fn discover() -> Result<Repo, Error> {

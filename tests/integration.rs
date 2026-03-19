@@ -7,15 +7,12 @@ use predicates::prelude::PredicateBooleanExt as _;
 use predicates::str::contains;
 
 fn ager() -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("ager"));
-    cmd.env_remove("SOPS_AGE_KEY_FILE");
-    cmd.env_remove("AGE_KEY_FILE");
-    cmd
+    Command::new(assert_cmd::cargo::cargo_bin!("ager"))
 }
 
-fn ager_with_identity(identity_path: &std::path::Path) -> Command {
+fn ager_with_identity(config_dir: &std::path::Path) -> Command {
     let mut cmd = ager();
-    cmd.env("AGE_KEY_FILE", identity_path);
+    cmd.env("XDG_CONFIG_HOME", config_dir);
     cmd
 }
 
@@ -43,9 +40,11 @@ fn write_identity(dir: &std::path::Path) -> std::path::PathBuf {
     let identity = age::x25519::Identity::generate();
     let secret = identity.to_string();
     let line = format!("{}\n", secret.expose_secret());
-    let path = dir.join("keys.txt");
-    fs::write(&path, line).expect("write identity");
-    path
+    let config_dir = dir.join(".config");
+    let sops_dir = config_dir.join("sops/age");
+    fs::create_dir_all(&sops_dir).expect("mkdir sops/age");
+    fs::write(sops_dir.join("keys.txt"), line).expect("write identity");
+    config_dir
 }
 
 fn write_manifest(dir: &std::path::Path, entries: &[&str]) {
@@ -81,6 +80,102 @@ fn init_creates_manifest_and_hook() {
     let hook = fs::read_to_string(dir.path().join(".git/hooks/pre-commit")).expect("read");
     assert!(hook.contains("ager encrypt"));
     assert!(hook.contains("ager status"));
+}
+
+#[test]
+fn init_writes_canonical_identity_to_config() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let config_dir = write_identity(dir.path());
+    let canonical_key = config_dir
+        .join("sops/age/keys.txt")
+        .canonicalize()
+        .expect("canonicalize");
+    let dirty_config = config_dir.join("sops").join("..").join("sops").join("..");
+
+    ager_with_identity(&dirty_config)
+        .arg("init")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let config_content = fs::read_to_string(dir.path().join("ager.yaml")).expect("read config");
+    assert!(
+        config_content.contains(&canonical_key.display().to_string()),
+        "expected canonical identity path in ager.yaml, got: {config_content}"
+    );
+}
+
+#[test]
+fn init_fails_when_project_identity_missing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+
+    let config = "identity: /nonexistent/keys.txt\nentries: []\n";
+    fs::write(dir.path().join("ager.yaml"), config).expect("write config");
+
+    ager()
+        .arg("init")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stderr(contains("identity file not found").and(contains("ager.yaml")));
+}
+
+#[test]
+fn init_fails_when_no_identity_found() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+
+    ager()
+        .env("HOME", dir.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .arg("init")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stderr(contains("no age identity file found"));
+}
+
+#[test]
+fn init_discovers_identity_from_default_sops_path() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let sops_dir = dir.path().join(".config/sops/age");
+    fs::create_dir_all(&sops_dir).expect("mkdir");
+    let identity = age::x25519::Identity::generate();
+    let secret = identity.to_string();
+    let line = format!("{}\n", secret.expose_secret());
+    fs::write(sops_dir.join("keys.txt"), line).expect("write");
+
+    ager()
+        .env("HOME", dir.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .arg("init")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("valid encryption key").and(contains("sops/age/keys.txt")));
+}
+
+#[test]
+fn init_discovers_identity_from_xdg_config() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let xdg_dir = dir.path().join("custom-config/sops/age");
+    fs::create_dir_all(&xdg_dir).expect("mkdir");
+    let identity = age::x25519::Identity::generate();
+    let secret = identity.to_string();
+    let line = format!("{}\n", secret.expose_secret());
+    fs::write(xdg_dir.join("keys.txt"), line).expect("write");
+
+    ager()
+        .env("XDG_CONFIG_HOME", dir.path().join("custom-config"))
+        .arg("init")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("valid encryption key").and(contains("custom-config/sops/age/keys.txt")));
 }
 
 #[test]
@@ -454,4 +549,38 @@ fn encrypt_does_not_duplicate_gitignore_entry() {
 
     let gitignore = fs::read_to_string(dir.path().join(".gitignore")).expect("read");
     assert_eq!(gitignore.matches("secret.txt").count(), 1);
+}
+
+#[test]
+fn encrypt_decrypt_with_project_identity() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let config_dir = write_identity(dir.path());
+    let key_path = config_dir.join("sops/age/keys.txt");
+
+    let config = format!(
+        "identity: {}\nentries:\n  - secret.txt\n",
+        key_path.display()
+    );
+    fs::write(dir.path().join("ager.yaml"), config).expect("write config");
+    fs::write(dir.path().join("secret.txt"), "project identity data").expect("write");
+
+    ager()
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+
+    fs::remove_file(dir.path().join("secret.txt")).expect("remove plaintext");
+
+    ager()
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+
+    let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
+    assert_eq!(content, "project identity data");
 }

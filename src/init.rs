@@ -24,20 +24,17 @@ pub enum Error {
     Repo(#[from] repo::Error),
 }
 
-fn check_identity() -> Result<String, Error> {
-    let path = repo::resolve_identity()?;
-    Ok(format!(
-        "  \u{2713} valid encryption key: {}",
-        path.display()
-    ))
+fn resolve_identity(project_identity: Option<&str>) -> Result<std::path::PathBuf, Error> {
+    let path = repo::resolve_identity(project_identity)?;
+    Ok(repo::canonicalize(&path)?)
 }
 
-fn create_manifest(repo: &Repo) -> Result<String, Error> {
+fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<String, Error> {
     if repo.manifest.exists() {
         return Ok("  \u{2713} ager.yaml (already exists)".to_string());
     }
     let config = config::Config {
-        identity: None,
+        identity: Some(identity_path.display().to_string()),
         entries: Vec::new(),
     };
     config::write_config(&repo.manifest, &config)?;
@@ -67,10 +64,23 @@ fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {
     Ok("  \u{2713} pre-commit hook".to_string())
 }
 
+fn read_project_identity(repo: &Repo) -> Result<Option<String>, Error> {
+    if !repo.manifest.exists() {
+        return Ok(None);
+    }
+    let cfg = config::read_config(&repo.manifest)?;
+    Ok(cfg.identity)
+}
+
 pub fn init(repo: &Repo) -> Result<String, Error> {
+    let project_identity = read_project_identity(repo)?;
+    let identity_path = resolve_identity(project_identity.as_deref())?;
     let lines = [
-        check_identity()?,
-        create_manifest(repo)?,
+        format!(
+            "  \u{2713} valid encryption key: {}",
+            identity_path.display()
+        ),
+        create_manifest(repo, &identity_path)?,
         create_pre_commit_hook(repo)?,
     ];
     Ok(lines.join("\n"))

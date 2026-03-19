@@ -114,7 +114,7 @@ fn encrypt_file(
 pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
     let cfg = config::read_config(&repo.manifest)?;
     let entries = cfg.entries;
-    let identity_path = crate::repo::resolve_identity()?;
+    let identity_path = crate::repo::resolve_identity(cfg.identity.as_deref())?;
     let identities = identity::load_identities(&identity_path)?;
     let recipients: Vec<age::x25519::Recipient> =
         identities.iter().map(identity::recipient).collect();
