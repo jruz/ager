@@ -49,7 +49,13 @@ fn write_identity(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 fn write_manifest(dir: &std::path::Path, entries: &[&str]) {
-    fs::write(dir.join(".ager"), entries.join("\n")).expect("write manifest");
+    let yaml_entries: Vec<String> = entries.iter().map(|entry| format!("  - {entry}")).collect();
+    let content = if entries.is_empty() {
+        "entries: []\n".to_string()
+    } else {
+        format!("entries:\n{}\n", yaml_entries.join("\n"))
+    };
+    fs::write(dir.join("ager.yaml"), content).expect("write manifest");
 }
 
 #[test]
@@ -65,11 +71,11 @@ fn init_creates_manifest_and_hook() {
         .success()
         .stdout(
             contains("\u{2713} valid encryption key")
-                .and(contains("\u{2713} .ager"))
+                .and(contains("\u{2713} ager.yaml"))
                 .and(contains("\u{2713} pre-commit")),
         );
 
-    assert!(dir.path().join(".ager").exists());
+    assert!(dir.path().join("ager.yaml").exists());
     assert!(dir.path().join(".git/hooks/pre-commit").exists());
 
     let hook = fs::read_to_string(dir.path().join(".git/hooks/pre-commit")).expect("read");
@@ -82,7 +88,7 @@ fn init_idempotent() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
     let identity = write_identity(dir.path());
-    fs::write(dir.path().join(".ager"), "").expect("write");
+    fs::write(dir.path().join("ager.yaml"), "entries: []\n").expect("write");
     let hooks_dir = dir.path().join(".git/hooks");
     fs::create_dir_all(&hooks_dir).expect("mkdir");
     fs::write(hooks_dir.join("pre-commit"), "#!/bin/sh\necho existing\n").expect("write");
@@ -93,7 +99,7 @@ fn init_idempotent() {
         .assert()
         .success()
         .stdout(
-            contains("\u{2713} .ager (already exists)")
+            contains("\u{2713} ager.yaml (already exists)")
                 .and(contains("\u{2713} pre-commit hook (already exists)")),
         );
 

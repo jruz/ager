@@ -2,8 +2,8 @@ use std::fs;
 use std::io::Read as _;
 use std::path::Path;
 
+use crate::config;
 use crate::identity;
-use crate::manifest;
 use crate::repo::Repo;
 
 pub enum EntryResult {
@@ -26,7 +26,7 @@ pub enum Error {
     },
 
     #[error(transparent)]
-    Manifest(#[from] manifest::Error),
+    Config(#[from] config::Error),
 
     #[error(transparent)]
     Repo(#[from] crate::repo::Error),
@@ -62,7 +62,8 @@ fn decrypt_file(
 }
 
 pub fn decrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
-    let entries = manifest::read_manifest(&repo.manifest)?;
+    let cfg = config::read_config(&repo.manifest)?;
+    let entries = cfg.entries;
     let identity_path = crate::repo::resolve_identity()?;
     let identities = identity::load_identities(&identity_path)?;
     let mut results = Vec::new();

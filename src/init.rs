@@ -1,6 +1,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 
+use crate::config;
 use crate::repo;
 use crate::repo::Repo;
 
@@ -10,6 +11,9 @@ ager encrypt && ager status
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    Config(#[from] config::Error),
+
     #[error("{path}: {source}")]
     Io {
         path: String,
@@ -30,13 +34,14 @@ fn check_identity() -> Result<String, Error> {
 
 fn create_manifest(repo: &Repo) -> Result<String, Error> {
     if repo.manifest.exists() {
-        return Ok("  \u{2713} .ager (already exists)".to_string());
+        return Ok("  \u{2713} ager.yaml (already exists)".to_string());
     }
-    fs::write(&repo.manifest, "").map_err(|source| Error::Io {
-        path: repo.manifest.display().to_string(),
-        source,
-    })?;
-    Ok("  \u{2713} .ager".to_string())
+    let config = config::Config {
+        identity: None,
+        entries: Vec::new(),
+    };
+    config::write_config(&repo.manifest, &config)?;
+    Ok("  \u{2713} ager.yaml".to_string())
 }
 
 fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {

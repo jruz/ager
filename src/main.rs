@@ -1,11 +1,11 @@
 mod cli;
+mod config;
 mod decrypt;
 mod encrypt;
 mod error;
 mod gitignore;
 mod identity;
 mod init;
-mod manifest;
 mod repo;
 mod status;
 

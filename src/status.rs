@@ -1,8 +1,8 @@
 use std::fs;
 use std::process;
 
+use crate::config;
 use crate::gitignore;
-use crate::manifest;
 use crate::repo::Repo;
 
 pub struct EntryStatus {
@@ -15,6 +15,9 @@ pub struct EntryStatus {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    Config(#[from] config::Error),
+
     #[error("invalid age data in {entry}.age: {reason}")]
     InvalidAge { entry: String, reason: String },
 
@@ -23,9 +26,6 @@ pub enum Error {
         path: String,
         source: std::io::Error,
     },
-
-    #[error(transparent)]
-    Manifest(#[from] manifest::Error),
 }
 
 fn is_valid_age(repo: &Repo, entry: &str) -> Result<bool, Error> {
@@ -76,7 +76,8 @@ fn entry_status(repo: &Repo, entry: &str) -> Result<EntryStatus, Error> {
 }
 
 pub fn status(repo: &Repo) -> Result<Vec<EntryStatus>, Error> {
-    let entries = manifest::read_manifest(&repo.manifest)?;
+    let cfg = config::read_config(&repo.manifest)?;
+    let entries = cfg.entries;
 
     entries
         .iter()

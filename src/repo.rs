@@ -73,8 +73,8 @@ pub fn discover() -> Result<Repo, Error> {
     }
 
     let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-    let manifest = root.join(".ager");
     let gitignore = root.join(".gitignore");
+    let manifest = root.join("ager.yaml");
 
     Ok(Repo {
         gitignore,
