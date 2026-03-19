@@ -584,3 +584,77 @@ fn encrypt_decrypt_with_project_identity() {
     let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
     assert_eq!(content, "project identity data");
 }
+
+#[test]
+fn encrypt_creates_lockfile_with_hashes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "lockfile data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let lockfile = fs::read_to_string(dir.path().join("ager-lock.yaml")).expect("read lockfile");
+    assert!(lockfile.contains("secret.txt"));
+    assert!(lockfile.len() > 70);
+}
+
+#[test]
+fn decrypt_creates_lockfile_with_hashes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "lockfile data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::remove_file(dir.path().join("ager-lock.yaml")).expect("remove lockfile");
+    fs::remove_file(dir.path().join("secret.txt")).expect("remove plaintext");
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let lockfile = fs::read_to_string(dir.path().join("ager-lock.yaml")).expect("read lockfile");
+    assert!(lockfile.contains("secret.txt"));
+}
+
+#[test]
+fn encrypt_lockfile_hash_changes_with_content() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "version1").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let lock1 = fs::read_to_string(dir.path().join("ager-lock.yaml")).expect("read");
+
+    fs::write(dir.path().join("secret.txt"), "version2").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let lock2 = fs::read_to_string(dir.path().join("ager-lock.yaml")).expect("read");
+    assert_ne!(lock1, lock2);
+}

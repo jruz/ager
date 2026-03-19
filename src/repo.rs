@@ -24,6 +24,7 @@ pub enum Error {
 
 pub struct Repo {
     pub gitignore: PathBuf,
+    pub lockfile: PathBuf,
     pub manifest: PathBuf,
     pub root: PathBuf,
 }
@@ -90,10 +91,12 @@ pub fn discover() -> Result<Repo, Error> {
 
     let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     let gitignore = root.join(".gitignore");
+    let lockfile = root.join("ager-lock.yaml");
     let manifest = root.join("ager.yaml");
 
     Ok(Repo {
         gitignore,
+        lockfile,
         manifest,
         root,
     })

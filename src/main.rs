@@ -6,6 +6,7 @@ mod error;
 mod gitignore;
 mod identity;
 mod init;
+mod lockfile;
 mod repo;
 mod status;
 

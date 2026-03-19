@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::config;
 use crate::identity;
+use crate::lockfile;
 use crate::repo::Repo;
 
 pub enum EntryResult {
@@ -15,6 +16,9 @@ pub enum EntryResult {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    Config(#[from] config::Error),
+
     #[error(transparent)]
     Decrypt(#[from] age::DecryptError),
 
@@ -31,7 +35,7 @@ pub enum Error {
     },
 
     #[error(transparent)]
-    Config(#[from] config::Error),
+    Lockfile(#[from] lockfile::Error),
 
     #[error(transparent)]
     Repo(#[from] crate::repo::Error),
@@ -118,6 +122,7 @@ pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
     let identities = identity::load_identities(&identity_path)?;
     let recipients: Vec<age::x25519::Recipient> =
         identities.iter().map(identity::recipient).collect();
+    let mut lock = lockfile::read_lockfile(&repo.lockfile)?;
     let mut results = Vec::new();
 
     for entry in &entries {
@@ -130,12 +135,19 @@ pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
         let encrypted_path = repo.root.join(format!("{entry}.age"));
         if is_unchanged(&plain_path, &encrypted_path, &identities)? {
             results.push(EntryResult::Unchanged(entry.clone()));
-            continue;
+        } else {
+            encrypt_file(&plain_path, &encrypted_path, &recipients)?;
+            results.push(EntryResult::Encrypted(entry.clone()));
         }
 
-        encrypt_file(&plain_path, &encrypted_path, &recipients)?;
-        results.push(EntryResult::Encrypted(entry.clone()));
+        let plaintext = fs::read(&plain_path).map_err(|source| Error::Io {
+            path: plain_path.display().to_string(),
+            source,
+        })?;
+        lock.entries
+            .insert(entry.clone(), lockfile::compute_hash(&plaintext));
     }
 
+    lockfile::write_lockfile(&repo.lockfile, &lock)?;
     Ok(results)
 }
