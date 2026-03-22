@@ -326,8 +326,7 @@ fn status_all_good() {
         .success()
         .stdout(
             contains("secret.txt")
-                .and(contains("decrypted"))
-                .and(contains("encrypted"))
+                .and(contains("ok"))
                 .and(contains("gitignored")),
         );
 }
@@ -344,7 +343,7 @@ fn status_missing_encrypted() {
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stdout(contains("secret.txt"));
+        .stdout(contains("needs encrypt"));
 }
 
 #[test]
@@ -372,12 +371,12 @@ fn status_not_gitignored() {
 }
 
 #[test]
-fn status_invalid_age_data() {
+fn status_no_lock_entry() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
     write_manifest(dir.path(), &["secret.txt"]);
     fs::write(dir.path().join("secret.txt"), "data").expect("write");
-    fs::write(dir.path().join("secret.txt.age"), "not valid age data").expect("write");
+    fs::write(dir.path().join("secret.txt.age"), "age data").expect("write");
     fs::write(dir.path().join(".gitignore"), "secret.txt\n").expect("write");
 
     ager()
@@ -385,7 +384,7 @@ fn status_invalid_age_data() {
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stderr(contains("invalid age data in secret.txt.age"));
+        .stdout(contains("no lock entry"));
 }
 
 #[test]
@@ -426,7 +425,7 @@ fn status_tracked_file_shows_error() {
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stdout(contains("error: secret.txt is tracked by git"));
+        .stdout(contains("error: secret.txt: tracked by git"));
 }
 
 #[test]
@@ -907,6 +906,95 @@ fn status_gitignored_by_glob_pattern() {
         .success()
         .stdout(contains("secret.txt").and(contains("gitignored")));
 }
+
+#[test]
+fn status_needs_encrypt_when_plain_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt"), "modified data").expect("write");
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("needs encrypt"));
+}
+
+#[test]
+fn status_needs_decrypt_when_age_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt"), "other data").expect("write plain");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .args(["--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt.age"), "different age bytes").expect("write age");
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("needs decrypt"));
+}
+
+#[test]
+fn status_conflict_when_both_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt"), "modified plain").expect("write plain");
+    fs::write(dir.path().join("secret.txt.age"), "modified age").expect("write age");
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("conflict"));
+}
+
 #[test]
 fn encrypt_force_resolves_no_lock_entry() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1032,4 +1120,18 @@ fn status_needs_decrypt_when_plain_missing() {
         .assert()
         .failure()
         .stdout(contains("needs decrypt"));
+}
+
+#[test]
+fn status_missing_when_neither_file_exists() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("missing"));
 }

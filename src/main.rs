@@ -16,6 +16,17 @@ fn format_bool(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
 }
 
+fn state_label(state: &status::EntryState) -> &'static str {
+    match state {
+        status::EntryState::Ok => "ok",
+        status::EntryState::NeedsEncrypt => "needs encrypt",
+        status::EntryState::NeedsDecrypt => "needs decrypt",
+        status::EntryState::Conflict => "conflict",
+        status::EntryState::NoLockEntry => "no lock entry",
+        status::EntryState::Missing => "missing",
+    }
+}
+
 fn format_status_table(results: &[status::EntryStatus]) -> String {
     use comfy_table::presets::ASCII_MARKDOWN;
     use comfy_table::{Cell, Color, ContentArrangement, Table};
@@ -23,38 +34,65 @@ fn format_status_table(results: &[status::EntryStatus]) -> String {
     let mut table = Table::new();
     table.load_preset(ASCII_MARKDOWN);
     table.set_content_arrangement(ContentArrangement::Dynamic);
-    table.set_header(vec!["entry", "decrypted", "encrypted", "gitignored"]);
+    table.set_header(vec!["entry", "state", "gitignored"]);
 
     for es in results {
+        let state_cell = match es.state {
+            status::EntryState::Ok => Cell::new(state_label(&es.state)),
+            status::EntryState::NeedsEncrypt | status::EntryState::NeedsDecrypt => {
+                Cell::new(state_label(&es.state)).fg(Color::Yellow)
+            }
+            status::EntryState::Conflict
+            | status::EntryState::NoLockEntry
+            | status::EntryState::Missing => Cell::new(state_label(&es.state)).fg(Color::Red),
+        };
+
         let gitignored_cell = if es.tracked {
             Cell::new(format_bool(es.gitignored)).fg(Color::Red)
         } else {
             Cell::new(format_bool(es.gitignored))
         };
 
-        table.add_row(vec![
-            Cell::new(&es.entry),
-            Cell::new(format_bool(es.decrypted)),
-            Cell::new(format_bool(es.encrypted)),
-            gitignored_cell,
-        ]);
+        table.add_row(vec![Cell::new(&es.entry), state_cell, gitignored_cell]);
     }
 
     table.to_string()
 }
 
-fn tracked_entries(results: &[status::EntryStatus]) -> Vec<&str> {
-    results
-        .iter()
-        .filter(|es| es.tracked)
-        .map(|es| es.entry.as_str())
-        .collect()
+fn error_messages(results: &[status::EntryStatus]) -> Vec<String> {
+    let mut messages = Vec::new();
+    for es in results {
+        match es.state {
+            status::EntryState::NeedsEncrypt => {
+                messages.push(format!("{}: run ager encrypt", es.entry));
+            }
+            status::EntryState::NeedsDecrypt => {
+                messages.push(format!("{}: run ager decrypt", es.entry));
+            }
+            status::EntryState::Conflict => {
+                messages.push(format!("{}: both changed, use --force", es.entry));
+            }
+            status::EntryState::NoLockEntry => {
+                messages.push(format!("{}: no lock entry, run ager encrypt", es.entry));
+            }
+            status::EntryState::Missing => {
+                messages.push(format!("{}: file not found", es.entry));
+            }
+            status::EntryState::Ok => {}
+        }
+    }
+    for es in results {
+        if es.tracked {
+            messages.push(format!("{}: tracked by git", es.entry));
+        }
+    }
+    messages
 }
 
 fn has_failure(results: &[status::EntryStatus]) -> bool {
     results
         .iter()
-        .any(|es| !es.encrypted || !es.gitignored || es.tracked)
+        .any(|es| es.state != status::EntryState::Ok || !es.gitignored || es.tracked)
 }
 
 fn run() -> Result<(String, i32), error::Error> {
@@ -147,10 +185,10 @@ fn run() -> Result<(String, i32), error::Error> {
         cli::Command::Status => {
             let results = status::status(&repo)?;
             let table = format_status_table(&results);
-            let tracked = tracked_entries(&results);
+            let errors = error_messages(&results);
             let mut lines = vec![table];
-            for entry in &tracked {
-                lines.push(format!("\x1b[31merror: {entry} is tracked by git\x1b[0m"));
+            for msg in &errors {
+                lines.push(format!("\x1b[31merror: {msg}\x1b[0m"));
             }
             let code = i32::from(has_failure(&results));
             (lines.join("\n"), code)

@@ -1,0 +1,33 @@
+---
+title: Status
+---
+
+flowchart TD
+    Start([entry in ager.yaml]) --> CheckPlain{plain exists?}
+
+    CheckPlain -->|no| CheckAgeNo{.age exists?}
+    CheckPlain -->|yes| CheckAge{.age exists?}
+
+    CheckAgeNo -->|no| ErrMissing[/error: file not found/]
+    CheckAgeNo -->|yes| NeedsDecrypt[needs decrypt]
+
+    CheckAge -->|no| NeedsEncrypt[needs encrypt]
+
+    CheckAge -->|yes| CheckHash{lock hashes exist?}
+
+    CheckHash -->|no| ErrNoHash[/error: no hash record/]
+
+    CheckHash -->|yes| CompareHashes{compare}
+
+    CompareHashes -->|plain changed, age same| NeedsEncrypt2[needs encrypt]
+    CompareHashes -->|plain same, age changed| NeedsDecrypt2[needs decrypt]
+    CompareHashes -->|both changed| ErrConflict[/error: both changed/]
+    CompareHashes -->|neither changed| Ok[ok: unchanged]
+
+    classDef ok fill:#a6e3a1,color:#1e1e2e,stroke:#1e1e2e
+    classDef action fill:#f9e2af,color:#1e1e2e,stroke:#1e1e2e
+    classDef error fill:#f38ba8,color:#1e1e2e,stroke:#1e1e2e
+
+    class Ok ok
+    class NeedsEncrypt,NeedsEncrypt2,NeedsDecrypt,NeedsDecrypt2 action
+    class ErrConflict,ErrNoHash,ErrMissing error
