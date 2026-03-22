@@ -60,8 +60,8 @@ fn entry_status(repo: &Repo, entry: &str) -> Result<EntryStatus, Error> {
     let decrypted = repo.root.join(entry).exists();
     let encrypted = is_valid_age(repo, entry)?;
     let gitignored =
-        gitignore::is_gitignored(&repo.gitignore, entry).map_err(|source| Error::Io {
-            path: repo.gitignore.display().to_string(),
+        gitignore::is_ignored_by_git(&repo.root, entry).map_err(|source| Error::Io {
+            path: "git".to_string(),
             source,
         })?;
     let tracked = is_git_tracked(repo, entry)?;

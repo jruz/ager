@@ -858,3 +858,52 @@ fn decrypt_force_resolves_both_changed() {
     let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
     assert_eq!(content, "version1");
 }
+
+#[test]
+fn status_gitignored_by_folder_pattern() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    fs::create_dir_all(dir.path().join("secrets")).expect("mkdir");
+    write_manifest(dir.path(), &["secrets/key.txt"]);
+    fs::write(dir.path().join("secrets/key.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join(".gitignore"), "secrets/\n").expect("write gitignore");
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("secrets/key.txt").and(contains("gitignored")));
+}
+
+#[test]
+fn status_gitignored_by_glob_pattern() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join(".gitignore"), "*.txt\n").expect("write gitignore");
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("secret.txt").and(contains("gitignored")));
+}

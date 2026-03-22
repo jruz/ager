@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
+use std::process;
 
 fn read_lines(path: &Path) -> Result<Vec<String>, std::io::Error> {
     if !path.exists() {
@@ -27,18 +28,19 @@ pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io:
     Ok(true)
 }
 
-pub fn is_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io::Error> {
-    let lines = read_lines(gitignore)?;
-    Ok(contains_entry(&lines, entry))
+pub fn is_ignored_by_git(repo_root: &Path, entry: &str) -> Result<bool, std::io::Error> {
+    let output = process::Command::new("git")
+        .args(["check-ignore", "--quiet", entry])
+        .current_dir(repo_root)
+        .output()?;
+    Ok(output.status.success())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::ensure_gitignored;
     use std::fs;
     use std::io::Write as _;
-    use std::path::Path;
-
-    use super::{ensure_gitignored, is_gitignored};
 
     #[test]
     fn ensure_appends_missing_entry() {
@@ -73,30 +75,5 @@ mod tests {
 
         let content = fs::read_to_string(&gitignore).expect("read");
         assert_eq!(content, "existing.txt\nnew.txt\n");
-    }
-
-    #[test]
-    fn is_gitignored_returns_true_when_present() {
-        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
-        writeln!(file, "secrets.txt").expect("write");
-
-        let result = is_gitignored(file.path(), "secrets.txt").expect("is_gitignored");
-        assert!(result);
-    }
-
-    #[test]
-    fn is_gitignored_returns_false_when_absent() {
-        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
-        writeln!(file, "other.txt").expect("write");
-
-        let result = is_gitignored(file.path(), "secrets.txt").expect("is_gitignored");
-        assert!(!result);
-    }
-
-    #[test]
-    fn is_gitignored_returns_false_for_missing_file() {
-        let result = is_gitignored(Path::new("/nonexistent/.gitignore"), "secrets.txt")
-            .expect("is_gitignored");
-        assert!(!result);
     }
 }
