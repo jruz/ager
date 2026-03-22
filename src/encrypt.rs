@@ -119,6 +119,9 @@ fn process_entry(
 
     let lock_entry = match lock.entries.get(entry) {
         Some(hashes) => hashes.clone(),
+        None if force => {
+            return encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock);
+        }
         None => return Ok(EntryResult::NoLockEntry(entry.to_string())),
     };
 

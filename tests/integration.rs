@@ -907,3 +907,129 @@ fn status_gitignored_by_glob_pattern() {
         .success()
         .stdout(contains("secret.txt").and(contains("gitignored")));
 }
+#[test]
+fn encrypt_force_resolves_no_lock_entry() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::remove_file(dir.path().join("ager-lock.yaml")).expect("remove lockfile");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains(
+            "error: secret.txt no lock entry, run ager decrypt",
+        ));
+
+    ager_with_identity(&identity)
+        .args(["encrypt", "--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+}
+
+#[test]
+fn decrypt_force_resolves_no_lock_entry() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::remove_file(dir.path().join("ager-lock.yaml")).expect("remove lockfile");
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains(
+            "error: secret.txt no lock entry, run ager encrypt",
+        ));
+
+    ager_with_identity(&identity)
+        .args(["decrypt", "--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+}
+
+#[test]
+fn decrypt_re_decrypts_when_age_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "version1").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let age_v1 = fs::read(dir.path().join("secret.txt.age")).expect("read");
+
+    fs::write(dir.path().join("secret.txt"), "version2").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt.age"), &age_v1).expect("restore old age");
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+
+    let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
+    assert_eq!(content, "version1");
+}
+
+#[test]
+fn status_needs_decrypt_when_plain_missing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::remove_file(dir.path().join("secret.txt")).expect("remove plaintext");
+
+    ager()
+        .arg("status")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("needs decrypt"));
+}

@@ -1,0 +1,40 @@
+---
+title: Decrypt
+---
+
+flowchart TD
+    Start([entry in ager.yaml]) --> CheckAge{.age exists?}
+
+    CheckAge -->|no| Err[/error: $file not encrypted, run ager encrypt/]
+
+    CheckAge -->|yes| CheckPlain{plain exists?}
+
+    CheckPlain -->|no| Decrypt1[decrypt .age → plain]
+    Decrypt1 --> UpdateHash1[update plain_hash + age_hash]
+
+    CheckPlain -->|yes| CheckLock{lock entry exists?}
+
+    CheckLock -->|no| CheckForce2{--force?}
+    CheckForce2 -->|no| ErrNoLock[/error: no lock entry, run ager encrypt/]
+    CheckForce2 -->|yes| Decrypt2[decrypt .age → plain]
+    Decrypt2 --> UpdateHash2[update plain_hash + age_hash]
+
+    CheckLock -->|yes| Compare{compare}
+
+    Compare -->|plain same, age same| Skip[skip: unchanged]
+    Compare -->|age changed, plain same| Decrypt3[decrypt .age → plain]
+    Decrypt3 --> UpdateHash3[update plain_hash + age_hash]
+    Compare -->|age same, plain changed| ErrPlainChanged[/error: plain changed, run ager encrypt/]
+    Compare -->|both changed| CheckForce{--force?}
+    CheckForce -->|no| ErrConflict[/error: both changed, use --force/]
+    CheckForce -->|yes| Decrypt4[decrypt .age → plain]
+    Decrypt4 --> UpdateHash4[update plain_hash + age_hash]
+
+    classDef ok fill:#a6e3a1,color:#1e1e2e,stroke:#1e1e2e
+    classDef action fill:#f9e2af,color:#1e1e2e,stroke:#1e1e2e
+    classDef error fill:#f38ba8,color:#1e1e2e,stroke:#1e1e2e
+    classDef hash fill:#cba6f7,color:#1e1e2e,stroke:#1e1e2e
+
+    class Skip ok
+    class Err,ErrNoLock,ErrPlainChanged,ErrConflict error
+    class UpdateHash1,UpdateHash2,UpdateHash3,UpdateHash4 hash
