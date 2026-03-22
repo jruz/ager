@@ -589,6 +589,42 @@ fn encrypt_decrypt_with_project_identity() {
 }
 
 #[test]
+fn encrypt_decrypt_with_tilde_identity() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let config_dir = write_identity(dir.path());
+    let key_path = config_dir.join("sops/age/keys.txt");
+
+    let relative = key_path.strip_prefix(dir.path()).expect("strip prefix");
+    let tilde_path = format!("~/{}", relative.display());
+
+    let config = format!("identity: {tilde_path}\nentries:\n  - secret.txt\n",);
+    fs::write(dir.path().join("ager.yaml"), config).expect("write config");
+    fs::write(dir.path().join("secret.txt"), "tilde identity data").expect("write");
+
+    ager()
+        .env("HOME", dir.path())
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+
+    fs::remove_file(dir.path().join("secret.txt")).expect("remove plaintext");
+
+    ager()
+        .env("HOME", dir.path())
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+
+    let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
+    assert_eq!(content, "tilde identity data");
+}
+
+#[test]
 fn encrypt_creates_lockfile_with_hashes() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());

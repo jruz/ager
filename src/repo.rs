@@ -58,9 +58,17 @@ pub fn canonicalize(path: &Path) -> Result<PathBuf, Error> {
     })
 }
 
+fn expand_tilde(path_str: &str) -> Result<PathBuf, Error> {
+    if let Some(rest) = path_str.strip_prefix("~/") {
+        let home = env::var("HOME")?;
+        return Ok(PathBuf::from(home).join(rest));
+    }
+    Ok(PathBuf::from(path_str))
+}
+
 pub fn resolve_identity(project_identity: Option<&str>) -> Result<PathBuf, Error> {
     if let Some(path_str) = project_identity {
-        let path = PathBuf::from(path_str);
+        let path = expand_tilde(path_str)?;
         if !path.exists() {
             return Err(Error::Io {
                 path: path.display().to_string(),
