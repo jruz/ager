@@ -16,11 +16,14 @@
         rustVersion = rustToolchain.toolchain.channel;
         rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
         commonPackages = with pkgs; [
+          bun
           cargo-edit
           cargo-nextest
           cargo-outdated
           cargo-watch
           just
+          chromium
+          mermaid-cli
           rust
         ];
         darwinPackages = with pkgs; [ libiconv ];
@@ -36,6 +39,7 @@
           buildInputs = platformPackages;
 
           shellHook = ''
+            export PUPPETEER_EXECUTABLE_PATH="${pkgs.chromium}/bin/chromium"
             echo ""
             echo "  Rust Development Shell"
             echo "  ───────────────────────────"

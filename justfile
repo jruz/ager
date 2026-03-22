@@ -2,6 +2,7 @@
 
 check:
     just rust-check
+    just mermaid-check
 
 test:
     just rust-test
@@ -72,3 +73,16 @@ rust-watch:
 rust-upgrade:
     cargo upgrade --incompatible
     cargo update
+
+# ---------------- MERMAID
+
+mermaid-check:
+  #!/usr/bin/env nu
+  glob specs/**/*.mmd | each { |f|
+      print $"[(ansi blue)INFO(ansi reset)] Checking ($f)"
+      ^mmdc --input $f --output /tmp/mermaid-check.svg
+  }
+  print $"[(ansi green)OK(ansi reset)] Mermaid diagrams are valid"
+
+mermaid-preview:
+    bun run scripts/mermaid-preview.ts
