@@ -662,3 +662,199 @@ fn encrypt_lockfile_hash_changes_with_content() {
     let lock2 = fs::read_to_string(dir.path().join("ager-lock.yaml")).expect("read");
     assert_ne!(lock1, lock2);
 }
+
+#[test]
+fn encrypt_errors_when_age_exists_but_no_lock_entry() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+    fs::write(dir.path().join("secret.txt.age"), "fake age data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains(
+            "error: secret.txt no lock entry, run ager decrypt",
+        ));
+}
+
+#[test]
+fn encrypt_errors_when_age_changed_externally() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt.age"), "tampered age data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains(
+            "error: secret.txt.age changed externally, run ager decrypt",
+        ));
+}
+
+#[test]
+fn encrypt_force_resolves_both_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt"), "modified plain").expect("write");
+    fs::write(dir.path().join("secret.txt.age"), "tampered age").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("error: secret.txt both changed, use --force"));
+
+    ager_with_identity(&identity)
+        .args(["encrypt", "--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("encrypted: secret.txt"));
+}
+
+#[test]
+fn decrypt_errors_when_no_lock_entry() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::remove_file(dir.path().join("ager-lock.yaml")).expect("remove lockfile");
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains(
+            "error: secret.txt no lock entry, run ager encrypt",
+        ));
+}
+
+#[test]
+fn decrypt_skips_when_both_unchanged() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("unchanged: secret.txt"));
+}
+
+#[test]
+fn decrypt_errors_when_plain_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "data").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt"), "modified locally").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains(
+            "error: secret.txt plain changed, run ager encrypt",
+        ));
+}
+
+#[test]
+fn decrypt_force_resolves_both_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "version1").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let old_age = fs::read(dir.path().join("secret.txt.age")).expect("read");
+
+    fs::write(dir.path().join("secret.txt"), "version2").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt.age"), &old_age).expect("restore old age");
+    fs::write(dir.path().join("secret.txt"), "version3").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("decrypt")
+        .current_dir(dir.path())
+        .assert()
+        .failure()
+        .stdout(contains("error: secret.txt both changed, use --force"));
+
+    ager_with_identity(&identity)
+        .args(["decrypt", "--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+
+    let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
+    assert_eq!(content, "version1");
+}
