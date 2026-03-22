@@ -5,9 +5,15 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct EntryHashes {
+    pub age_hash: String,
+    pub plain_hash: String,
+}
+
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct Lockfile {
-    pub entries: BTreeMap<String, String>,
+    pub entries: BTreeMap<String, EntryHashes>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -62,7 +68,7 @@ pub fn write_lockfile(path: &Path, lockfile: &Lockfile) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lockfile, compute_hash, read_lockfile, write_lockfile};
+    use super::{EntryHashes, Lockfile, compute_hash, read_lockfile, write_lockfile};
 
     #[test]
     fn compute_hash_is_deterministic() {
@@ -90,9 +96,11 @@ mod tests {
     fn write_and_read_roundtrip() {
         let file = tempfile::NamedTempFile::new().expect("tempfile");
         let mut lockfile = Lockfile::default();
-        lockfile
-            .entries
-            .insert("secret.txt".to_string(), compute_hash(b"data"));
+        let hashes = EntryHashes {
+            plain_hash: compute_hash(b"plain data"),
+            age_hash: compute_hash(b"age data"),
+        };
+        lockfile.entries.insert("secret.txt".to_string(), hashes);
         write_lockfile(file.path(), &lockfile).expect("write");
         let loaded = read_lockfile(file.path()).expect("read");
         assert_eq!(

@@ -144,8 +144,17 @@ pub fn encrypt(repo: &Repo) -> Result<Vec<EntryResult>, Error> {
             path: plain_path.display().to_string(),
             source,
         })?;
-        lock.entries
-            .insert(entry.clone(), lockfile::compute_hash(&plaintext));
+        let age_data = fs::read(&encrypted_path).map_err(|source| Error::Io {
+            path: encrypted_path.display().to_string(),
+            source,
+        })?;
+        lock.entries.insert(
+            entry.clone(),
+            lockfile::EntryHashes {
+                plain_hash: lockfile::compute_hash(&plaintext),
+                age_hash: lockfile::compute_hash(&age_data),
+            },
+        );
     }
 
     lockfile::write_lockfile(&repo.lockfile, &lock)?;
