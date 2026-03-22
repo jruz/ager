@@ -262,8 +262,10 @@ fn encrypt_skips_missing_plaintext() {
         .arg("encrypt")
         .current_dir(dir.path())
         .assert()
-        .success()
-        .stdout(contains("skip: missing.txt"));
+        .failure()
+        .stdout(contains(
+            "error: missing.txt not found, remove from ager.yaml",
+        ));
 }
 
 #[test]

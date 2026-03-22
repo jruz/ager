@@ -74,14 +74,34 @@ fn run() -> Result<(String, i32), error::Error> {
                 .join("\n");
             (msg, EXIT_OK)
         }
-        cli::Command::Encrypt => {
-            let results = encrypt::encrypt(&repo)?;
+        cli::Command::Encrypt { force } => {
+            let results = encrypt::encrypt(&repo, force)?;
+            let has_errors = results.iter().any(|result| {
+                matches!(
+                    result,
+                    encrypt::EntryResult::PlainNotFound(_)
+                        | encrypt::EntryResult::NoLockEntry(_)
+                        | encrypt::EntryResult::AgeChangedExternally(_)
+                        | encrypt::EntryResult::BothChanged(_)
+                )
+            });
             let mut lines: Vec<String> = results
                 .iter()
                 .map(|result| match result {
                     encrypt::EntryResult::Encrypted(entry) => format!("encrypted: {entry}"),
-                    encrypt::EntryResult::Skipped(entry) => format!("skip: {entry}"),
                     encrypt::EntryResult::Unchanged(entry) => format!("unchanged: {entry}"),
+                    encrypt::EntryResult::PlainNotFound(entry) => {
+                        format!("error: {entry} not found, remove from ager.yaml")
+                    }
+                    encrypt::EntryResult::NoLockEntry(entry) => {
+                        format!("error: {entry} no lock entry, run ager decrypt")
+                    }
+                    encrypt::EntryResult::AgeChangedExternally(entry) => {
+                        format!("error: {entry}.age changed externally, run ager decrypt")
+                    }
+                    encrypt::EntryResult::BothChanged(entry) => {
+                        format!("error: {entry} both changed, use --force")
+                    }
                 })
                 .collect();
 
@@ -98,7 +118,8 @@ fn run() -> Result<(String, i32), error::Error> {
                 }
             }
 
-            (lines.join("\n"), EXIT_OK)
+            let code = i32::from(has_errors);
+            (lines.join("\n"), code)
         }
         cli::Command::Init => (init::init(&repo)?, EXIT_OK),
         cli::Command::Status => {
