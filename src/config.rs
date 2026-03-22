@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde_yaml::Value;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
 pub struct Config {
     #[serde(default)]
     pub entries: Vec<String>,
@@ -37,11 +38,33 @@ pub fn read_config(path: &Path) -> Result<Config, Error> {
     })
 }
 
+fn config_to_mapping(config: &Config) -> serde_yaml::Mapping {
+    let mut map = serde_yaml::Mapping::new();
+    if let Some(identity) = &config.identity {
+        map.insert(
+            Value::String("identity".to_string()),
+            Value::String(identity.clone()),
+        );
+    }
+    let entries: Vec<Value> = config
+        .entries
+        .iter()
+        .map(|entry| Value::String(entry.clone()))
+        .collect();
+    map.insert(
+        Value::String("entries".to_string()),
+        Value::Sequence(entries),
+    );
+    map
+}
+
 pub fn write_config(path: &Path, config: &Config) -> Result<(), Error> {
-    let content = serde_yaml::to_string(config).map_err(|source| Error::Yaml {
-        path: path.display().to_string(),
-        source,
-    })?;
+    let mapping = config_to_mapping(config);
+    let content =
+        serde_yaml::to_string(&Value::Mapping(mapping)).map_err(|source| Error::Yaml {
+            path: path.display().to_string(),
+            source,
+        })?;
     fs::write(path, content).map_err(|source| Error::Io {
         path: path.display().to_string(),
         source,
