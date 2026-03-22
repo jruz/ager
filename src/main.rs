@@ -62,17 +62,39 @@ fn run() -> Result<(String, i32), error::Error> {
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
-        cli::Command::Decrypt => {
-            let results = decrypt::decrypt(&repo)?;
+        cli::Command::Decrypt { force } => {
+            let results = decrypt::decrypt(&repo, force)?;
+            let has_errors = results.iter().any(|result| {
+                matches!(
+                    result,
+                    decrypt::EntryResult::NotEncrypted(_)
+                        | decrypt::EntryResult::NoLockEntry(_)
+                        | decrypt::EntryResult::PlainChanged(_)
+                        | decrypt::EntryResult::BothChanged(_)
+                )
+            });
             let msg = results
                 .iter()
                 .map(|result| match result {
                     decrypt::EntryResult::Decrypted(entry) => format!("decrypted: {entry}"),
-                    decrypt::EntryResult::Skipped(entry) => format!("skip: {entry}"),
+                    decrypt::EntryResult::Unchanged(entry) => format!("unchanged: {entry}"),
+                    decrypt::EntryResult::NotEncrypted(entry) => {
+                        format!("error: {entry} not encrypted, run ager encrypt")
+                    }
+                    decrypt::EntryResult::NoLockEntry(entry) => {
+                        format!("error: {entry} no lock entry, run ager encrypt")
+                    }
+                    decrypt::EntryResult::PlainChanged(entry) => {
+                        format!("error: {entry} plain changed, run ager encrypt")
+                    }
+                    decrypt::EntryResult::BothChanged(entry) => {
+                        format!("error: {entry} both changed, use --force")
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            (msg, EXIT_OK)
+            let code = i32::from(has_errors);
+            (msg, code)
         }
         cli::Command::Encrypt { force } => {
             let results = encrypt::encrypt(&repo, force)?;

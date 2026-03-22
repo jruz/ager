@@ -1,6 +1,9 @@
 #[derive(clap::Subcommand)]
 pub enum Command {
-    Decrypt,
+    Decrypt {
+        #[arg(long)]
+        force: bool,
+    },
     Encrypt {
         #[arg(long)]
         force: bool,

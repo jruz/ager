@@ -279,8 +279,10 @@ fn decrypt_skips_missing_encrypted() {
         .arg("decrypt")
         .current_dir(dir.path())
         .assert()
-        .success()
-        .stdout(contains("skip: missing.txt"));
+        .failure()
+        .stdout(contains(
+            "error: missing.txt not encrypted, run ager encrypt",
+        ));
 }
 
 #[test]
