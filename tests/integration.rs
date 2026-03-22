@@ -138,6 +138,32 @@ fn init_fails_when_no_identity_found() {
 }
 
 #[test]
+fn init_writes_tilde_identity_to_config() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let sops_dir = dir.path().join(".config/sops/age");
+    fs::create_dir_all(&sops_dir).expect("mkdir");
+    let identity = age::x25519::Identity::generate();
+    let secret = identity.to_string();
+    let line = format!("{}\n", secret.expose_secret());
+    fs::write(sops_dir.join("keys.txt"), line).expect("write");
+
+    ager()
+        .env("HOME", dir.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .arg("init")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let config_content = fs::read_to_string(dir.path().join("ager.yaml")).expect("read config");
+    assert!(
+        config_content.contains("~/.config/sops/age/keys.txt"),
+        "expected tilde identity path in ager.yaml, got: {config_content}"
+    );
+}
+
+#[test]
 fn init_discovers_identity_from_default_sops_path() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());

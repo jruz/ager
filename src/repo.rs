@@ -20,6 +20,9 @@ pub enum Error {
         path: String,
         source: std::io::Error,
     },
+
+    #[error(transparent)]
+    StripPrefix(#[from] std::path::StripPrefixError),
 }
 
 pub struct Repo {
@@ -56,6 +59,15 @@ pub fn canonicalize(path: &Path) -> Result<PathBuf, Error> {
         path: path.display().to_string(),
         source,
     })
+}
+
+pub fn collapse_tilde(path: &Path) -> Result<String, Error> {
+    let home = PathBuf::from(env::var("HOME")?);
+    if !path.starts_with(&home) {
+        return Ok(path.display().to_string());
+    }
+    let rest = path.strip_prefix(&home)?;
+    Ok(format!("~/{}", rest.display()))
 }
 
 fn expand_tilde(path_str: &str) -> Result<PathBuf, Error> {

@@ -33,8 +33,9 @@ fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<Strin
     if repo.manifest.exists() {
         return Ok("  \u{2713} ager.yaml (already exists)".to_string());
     }
+    let display_path = repo::collapse_tilde(identity_path)?;
     let config = config::Config {
-        identity: Some(identity_path.display().to_string()),
+        identity: Some(display_path),
         entries: Vec::new(),
     };
     config::write_config(&repo.manifest, &config)?;
