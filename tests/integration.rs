@@ -71,15 +71,20 @@ fn init_creates_manifest_and_hook() {
         .stdout(
             contains("\u{2713} valid encryption key")
                 .and(contains("\u{2713} ager.yaml"))
-                .and(contains("\u{2713} pre-commit")),
+                .and(contains("\u{2713} pre-commit"))
+                .and(contains("\u{2713} post-merge")),
         );
 
     assert!(dir.path().join("ager.yaml").exists());
     assert!(dir.path().join(".git/hooks/pre-commit").exists());
+    assert!(dir.path().join(".git/hooks/post-merge").exists());
 
-    let hook = fs::read_to_string(dir.path().join(".git/hooks/pre-commit")).expect("read");
-    assert!(hook.contains("ager encrypt"));
-    assert!(hook.contains("ager status"));
+    let pre_commit = fs::read_to_string(dir.path().join(".git/hooks/pre-commit")).expect("read");
+    assert!(pre_commit.contains("ager status"));
+    assert!(!pre_commit.contains("ager encrypt"));
+
+    let post_merge = fs::read_to_string(dir.path().join(".git/hooks/post-merge")).expect("read");
+    assert!(post_merge.contains("ager status"));
 }
 
 #[test]
