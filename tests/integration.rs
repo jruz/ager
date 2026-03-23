@@ -1190,6 +1190,68 @@ fn status_needs_decrypt_when_plain_missing() {
 }
 
 #[test]
+fn decrypt_force_does_not_modify_age_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+
+    fs::write(dir.path().join("secret.txt"), "original").expect("write");
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let lockfile_v1 = fs::read(dir.path().join("ager-lock.yaml")).expect("read lockfile");
+
+    fs::write(dir.path().join("secret.txt"), "remote version").expect("write");
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    let age_v2 = fs::read(dir.path().join("secret.txt.age")).expect("read age v2");
+
+    fs::write(dir.path().join("ager-lock.yaml"), &lockfile_v1).expect("restore lockfile");
+    fs::write(dir.path().join("secret.txt"), "local edit").expect("local modification");
+    fs::write(dir.path().join("secret.txt.age"), &age_v2).expect("simulate pull");
+
+    let age_before = fs::read(dir.path().join("secret.txt.age")).expect("read age before");
+
+    ager_with_identity(&identity)
+        .args(["decrypt", "--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+
+    let age_after = fs::read(dir.path().join("secret.txt.age")).expect("read age after");
+    assert_eq!(
+        age_before, age_after,
+        ".age file should not be modified by decrypt"
+    );
+
+    let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
+    assert_eq!(content, "remote version");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("unchanged: secret.txt"));
+
+    let age_after_encrypt =
+        fs::read(dir.path().join("secret.txt.age")).expect("read age after encrypt");
+    assert_eq!(
+        age_before, age_after_encrypt,
+        ".age file should not change after encrypt either"
+    );
+}
+
+#[test]
 fn status_missing_when_neither_file_exists() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());
