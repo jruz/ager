@@ -9,6 +9,7 @@ mod init;
 mod lockfile;
 mod repo;
 mod status;
+mod version;
 
 const EXIT_OK: i32 = 0;
 

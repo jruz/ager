@@ -23,7 +23,7 @@ pub enum Command {
 }
 
 #[derive(clap::Parser)]
-#[command(about = "Manage age-encrypted files in a git repo")]
+#[command(about = "Manage age-encrypted files in a git repo", version = crate::version::clap_version())]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
