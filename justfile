@@ -3,6 +3,7 @@
 check:
     just rust-check
     just mermaid-check
+    just woodpecker-check
 
 test:
     just rust-test
@@ -86,3 +87,10 @@ mermaid-check:
 
 mermaid-preview:
     bun run scripts/mermaid-preview.ts
+
+# ---------------- WOODPECKER
+
+woodpecker-check:
+    woodpecker-cli lint \
+        --strict \
+        .woodpecker/

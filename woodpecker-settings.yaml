@@ -1,0 +1,33 @@
+repo:
+  name: jruz/ager
+secrets:
+  CODEBERG_TOKEN:
+    events:
+    - tag
+    - push
+    images: null
+    value: |
+      -----BEGIN AGE ENCRYPTED FILE-----
+      YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAraXgvcEp3YzQvdTBSN21s
+      Z25CNTAvcXRoaUk2OENLTnhsYVp3YzNQWDNRCk5Oa3RPRk1DUUVWNCtUZnpkU0JC
+      SDU5VGhVSmY1MnR3YmhqL2xoMWxVWUUKLT4gYnwtZ3JlYXNlIG48dzcgQmQgTlxc
+      eQpOak9Wb0xwa3FObks4Mnd5VUtqRXpGWVZLZThOSFh4R202NTNQMnRXYis4QTNk
+      UExGWlBiZGFOY0EzT21TcTg0CnJCdkhDaGc3cDFPb0lTM2hQVVRFZU9RbWwyd1Ja
+      NU0KLS0tIGcrTmFnSmdIRlNNVGpDZytjYXk4VkFkZXhrS2ltMXM5aXRzR3IzcHhy
+      Z1EK9ZvU7Ly56c3a3PeWp0Gj1Bjypr3m27nAZY8H0LwFsS15MfOcp0RBlPfs8e/K
+      9dgrj/m1c8NUPoVPtEDxGO7+vCbl4wSt1mJa
+      -----END AGE ENCRYPTED FILE-----
+settings:
+  allow_deploy: false
+  allow_pr: true
+  cancel_previous_pipeline_events:
+  - push
+  - pull_request
+  config_extension_endpoint: ''
+  require_approval: forks
+  timeout: 60
+  trusted:
+    network: false
+    security: false
+    volumes: true
+  visibility: public
