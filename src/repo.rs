@@ -62,7 +62,11 @@ pub fn canonicalize(path: &Path) -> Result<PathBuf, Error> {
 }
 
 pub fn collapse_tilde(path: &Path) -> Result<String, Error> {
-    let home = PathBuf::from(env::var("HOME")?);
+    let home_raw = PathBuf::from(env::var("HOME")?);
+    let home = home_raw.canonicalize().map_err(|source| Error::Io {
+        path: home_raw.display().to_string(),
+        source,
+    })?;
     if !path.starts_with(&home) {
         return Ok(path.display().to_string());
     }
