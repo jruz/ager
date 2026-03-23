@@ -34,6 +34,7 @@
           just
           mermaid-cli
           rust
+          woodpecker-cli
         ];
         darwinPackages = with pkgs; [ libiconv ];
         linuxPackages = with pkgs; [ glibc glibcLocales ];
@@ -56,6 +57,7 @@
             echo "  ───────────────────────────"
             echo "  Rust:        ${rustVersion}"
             echo "  Nextest:     ${pkgs.cargo-nextest.version}"
+            echo "  Woodpecker:  ${pkgs.woodpecker-cli.version}"
             echo ""
           '' + pkgs.lib.optionalString pkgs.stdenv.isLinux ''
             export LOCALE_ARCHIVE="${pkgs.glibcLocales}/lib/locale/locale-archive"
