@@ -48,8 +48,12 @@
             pkgs.playwright-driver.browsers.passthru.entries."chromium_headless_shell-${headlessShellRevision}";
           headlessShellSubdir =
             builtins.head (builtins.attrNames (builtins.readDir headlessShellDir));
+          headlessShellFiles =
+            builtins.attrNames (builtins.readDir "${headlessShellDir}/${headlessShellSubdir}");
+          headlessShellName =
+            builtins.head (builtins.filter (f: builtins.match "(headless_shell|chrome-headless-shell)" f != null) headlessShellFiles);
           headlessShellBin =
-            "${headlessShellDir}/${headlessShellSubdir}/headless_shell";
+            "${headlessShellDir}/${headlessShellSubdir}/${headlessShellName}";
 
           commonPackages = with pkgs; [
             (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
