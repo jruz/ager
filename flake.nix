@@ -15,6 +15,16 @@
         rustToolchain = builtins.fromTOML (builtins.readFile ./rust-toolchain.toml);
         rustVersion = rustToolchain.toolchain.channel;
         rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+
+        headlessShellRevision =
+          pkgs.playwright-driver.browsersJSON."chromium-headless-shell".revision;
+        headlessShellDir =
+          pkgs.playwright-driver.browsers.passthru.entries."chromium_headless_shell-${headlessShellRevision}";
+        headlessShellSubdir =
+          builtins.head (builtins.attrNames (builtins.readDir headlessShellDir));
+        headlessShellBin =
+          "${headlessShellDir}/${headlessShellSubdir}/headless_shell";
+
         commonPackages = with pkgs; [
           bun
           cargo-edit
@@ -22,7 +32,6 @@
           cargo-outdated
           cargo-watch
           just
-          chromium
           mermaid-cli
           rust
         ];
@@ -39,7 +48,9 @@
           buildInputs = platformPackages;
 
           shellHook = ''
-            export PUPPETEER_EXECUTABLE_PATH="${pkgs.chromium}/bin/chromium"
+            export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
+            export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+            export PUPPETEER_EXECUTABLE_PATH=${headlessShellBin}
             echo ""
             echo "  Rust Development Shell"
             echo "  ───────────────────────────"
