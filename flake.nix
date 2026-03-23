@@ -60,6 +60,7 @@
             cargo-watch
             just
             mermaid-cli
+            nushell
             woodpecker-cli
           ];
           darwinPackages = with pkgs; [ libiconv ];
