@@ -1,7 +1,8 @@
-# ---------------- ALIASES
+# ──────────────── ALIASES
 
 check:
     just rust-check
+    just nix-check
     just mermaid-check
     just woodpecker-check
 
@@ -16,17 +17,18 @@ watch:
 
 fix:
     just rust-fix
+    just nix-fix
 
 install:
     just rust-install
 
-# ---------------- RUST
+# ──────────────── RUST
 
 rust-build:
-    cargo build --all-targets
+    sandbox cargo build --all-targets
 
 rust-cargo-check:
-    cargo check --all-targets
+    sandbox cargo check --all-targets
 
 rust-check:
     just rust-cargo-check
@@ -35,10 +37,10 @@ rust-check:
     just rust-test
 
 rust-clippy *ARGS='':
-    cargo clippy --all-targets {{ARGS}}
+    sandbox cargo clippy --all-targets {{ARGS}}
 
 rust-clippy-fix *ARGS='':
-    cargo clippy \
+    sandbox cargo clippy \
         --fix \
         --all-targets \
         --allow-dirty \
@@ -49,33 +51,49 @@ rust-fix:
     just rust-clippy-fix
 
 rust-fmt-check:
-    cargo fmt --all -- --check
+    sandbox cargo fmt --all -- --check
 
 rust-fmt-fix:
-    cargo fmt --all
+    sandbox cargo fmt --all
 
 rust-install:
-    cargo install --path . --force
+    sandbox cargo install --path . --force
 
 rust-outdated:
-    cargo outdated
+    sandbox cargo outdated
 
 rust-run *ARGS='':
-    cargo run -- {{ARGS}}
+    sandbox cargo run -- {{ARGS}}
 
 rust-test *FILTER='':
-    cargo nextest run \
+    sandbox cargo nextest run \
         --no-tests=pass \
         {{FILTER}}
 
 rust-watch:
-    cargo watch --exec run
+    sandbox cargo watch --exec run
 
 rust-upgrade:
-    cargo upgrade --incompatible
-    cargo update
+    sandbox cargo upgrade --incompatible
+    sandbox cargo update
 
-# ---------------- MERMAID
+# ──────────────── NIX
+
+nix-check:
+    fd \
+        --extension nix \
+        --exec nixfmt --check
+    statix check .
+    deadnix --fail .
+
+nix-fix:
+    fd \
+        --extension nix \
+        --exec nixfmt
+    statix fix .
+    deadnix --edit .
+
+# ──────────────── MERMAID
 
 mermaid-check:
   #!/usr/bin/env nu
@@ -92,9 +110,9 @@ mermaid-check:
   print $"[(ansi green)OK(ansi reset)] Mermaid diagrams are valid"
 
 mermaid-preview:
-    bun run scripts/mermaid-preview.ts
+    sandbox bun run scripts/mermaid-preview.ts
 
-# ---------------- RELEASE
+# ──────────────── RELEASE
 
 release-build-linux:
     scripts/release-build.sh unknown-linux-gnu x86_64
@@ -105,12 +123,17 @@ release-build-macos:
     scripts/release-build.sh apple-darwin aarch64
 
 release-upload TAG:
-    bun scripts/release-upload.ts {{ TAG }}
+    sandbox bun scripts/release-upload.ts {{ TAG }}
 
 release-delete TAG:
-    bun scripts/release-delete.ts {{ TAG }}
+    sandbox bun scripts/release-delete.ts {{ TAG }}
 
-# ---------------- WOODPECKER
+# ──────────────── SANDBOX
+
+sandbox-test:
+    sandbox bun scripts/sandbox-test.ts
+
+# ──────────────── WOODPECKER
 
 woodpecker-check:
     woodpecker-cli lint \
