@@ -881,6 +881,33 @@ fn decrypt_errors_when_plain_changed() {
 }
 
 #[test]
+fn decrypt_force_resolves_plain_changed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    git_init(dir.path());
+    let identity = write_identity(dir.path());
+    write_manifest(dir.path(), &["secret.txt"]);
+    fs::write(dir.path().join("secret.txt"), "original").expect("write");
+
+    ager_with_identity(&identity)
+        .arg("encrypt")
+        .current_dir(dir.path())
+        .assert()
+        .success();
+
+    fs::write(dir.path().join("secret.txt"), "modified locally").expect("write");
+
+    ager_with_identity(&identity)
+        .args(["decrypt", "--force"])
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout(contains("decrypted: secret.txt"));
+
+    let content = fs::read_to_string(dir.path().join("secret.txt")).expect("read");
+    assert_eq!(content, "original");
+}
+
+#[test]
 fn decrypt_force_resolves_both_changed() {
     let dir = tempfile::tempdir().expect("tempdir");
     git_init(dir.path());

@@ -130,10 +130,10 @@ fn process_entry(
         (false, true) => {
             decrypt_and_update_lock(entry, &encrypted_path, &plain_path, identities, lock)
         }
-        (true, false) => Ok(EntryResult::PlainChanged(entry.to_string())),
-        (true, true) if force => {
+        (true, false | true) if force => {
             decrypt_and_update_lock(entry, &encrypted_path, &plain_path, identities, lock)
         }
+        (true, false) => Ok(EntryResult::PlainChanged(entry.to_string())),
         (true, true) => Ok(EntryResult::BothChanged(entry.to_string())),
     }
 }
