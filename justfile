@@ -115,12 +115,7 @@ mermaid-preview:
 # ──────────────── RELEASE
 
 release-build OS ARCH:
-    docker run --rm \
-        --volume {{ justfile_directory() }}:/work \
-        --workdir /work \
-        --env REVISION={{ env("REVISION") }} \
-        ghcr.io/rust-cross/cargo-zigbuild:0.21.4 \
-        scripts/release-build.sh {{ OS }} {{ ARCH }}
+    nu scripts/release-build.nu {{ OS }} {{ ARCH }}
 
 release-upload TAG:
     bun scripts/release-upload.ts {{ TAG }}
