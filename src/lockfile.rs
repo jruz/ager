@@ -34,8 +34,10 @@ pub enum Error {
 pub fn compute_hash(data: &[u8]) -> String {
     use std::fmt::Write as _;
 
-    let digest = sha2::Sha256::digest(data);
-    digest.iter().fold(String::new(), |mut acc, byte| {
+    let hash = sha2::Sha256::digest(data);
+    let digest = hash.iter();
+    let initial = String::new();
+    digest.fold(initial, |mut acc, byte| {
         let _infallible = write!(acc, "{byte:02x}");
         acc
     })
@@ -43,7 +45,8 @@ pub fn compute_hash(data: &[u8]) -> String {
 
 pub fn read_lockfile(path: &Path) -> Result<Lockfile, Error> {
     if !path.exists() {
-        return Ok(Lockfile::default());
+        let empty = Lockfile::default();
+        return Ok(empty);
     }
     let content = fs::read_to_string(path).map_err(|source| Error::Io {
         path: path.display().to_string(),
@@ -87,8 +90,8 @@ mod tests {
 
     #[test]
     fn read_missing_lockfile_returns_empty() {
-        let lockfile =
-            read_lockfile(std::path::Path::new("/nonexistent/ager-lock.yaml")).expect("read");
+        let path = std::path::Path::new("/nonexistent/ager-lock.yaml");
+        let lockfile = read_lockfile(path).expect("read");
         assert!(lockfile.entries.is_empty());
     }
 
@@ -96,13 +99,17 @@ mod tests {
     fn write_and_read_roundtrip() {
         let file = tempfile::NamedTempFile::new().expect("tempfile");
         let mut lockfile = Lockfile::default();
+        let age_hash = compute_hash(b"age data");
+        let plain_hash = compute_hash(b"plain data");
         let hashes = EntryHashes {
-            plain_hash: compute_hash(b"plain data"),
-            age_hash: compute_hash(b"age data"),
+            age_hash,
+            plain_hash,
         };
-        lockfile.entries.insert("secret.txt".to_string(), hashes);
-        write_lockfile(file.path(), &lockfile).expect("write");
-        let loaded = read_lockfile(file.path()).expect("read");
+        let key = "secret.txt".to_string();
+        lockfile.entries.insert(key, hashes);
+        let path = file.path();
+        write_lockfile(path, &lockfile).expect("write");
+        let loaded = read_lockfile(path).expect("read");
         assert_eq!(
             loaded.entries.get("secret.txt"),
             lockfile.entries.get("secret.txt")

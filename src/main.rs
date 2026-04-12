@@ -2,6 +2,7 @@ mod cli;
 mod config;
 mod decrypt;
 mod encrypt;
+mod env;
 mod error;
 mod gitignore;
 mod identity;
@@ -38,20 +39,22 @@ fn format_status_table(results: &[status::EntryStatus]) -> String {
     table.set_header(vec!["entry", "state", "gitignored"]);
 
     for es in results {
+        let label = state_label(&es.state);
         let state_cell = match es.state {
-            status::EntryState::Ok => Cell::new(state_label(&es.state)),
+            status::EntryState::Ok => Cell::new(label),
             status::EntryState::NeedsEncrypt | status::EntryState::NeedsDecrypt => {
-                Cell::new(state_label(&es.state)).fg(Color::Yellow)
+                Cell::new(label).fg(Color::Yellow)
             }
             status::EntryState::Conflict
             | status::EntryState::NoLockEntry
-            | status::EntryState::Missing => Cell::new(state_label(&es.state)).fg(Color::Red),
+            | status::EntryState::Missing => Cell::new(label).fg(Color::Red),
         };
 
+        let ignored = format_bool(es.gitignored);
         let gitignored_cell = if es.tracked {
-            Cell::new(format_bool(es.gitignored)).fg(Color::Red)
+            Cell::new(ignored).fg(Color::Red)
         } else {
-            Cell::new(format_bool(es.gitignored))
+            Cell::new(ignored)
         };
 
         table.add_row(vec![Cell::new(&es.entry), state_cell, gitignored_cell]);
@@ -191,8 +194,10 @@ fn run() -> Result<(String, i32), error::Error> {
             for msg in &errors {
                 lines.push(format!("\x1b[31merror: {msg}\x1b[0m"));
             }
-            let code = i32::from(has_failure(&results));
-            (lines.join("\n"), code)
+            let failed = has_failure(&results);
+            let code = i32::from(failed);
+            let output = lines.join("\n");
+            (output, code)
         }
     };
 

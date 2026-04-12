@@ -30,12 +30,14 @@ pub enum Error {
 
 fn resolve_identity(project_identity: Option<&str>) -> Result<std::path::PathBuf, Error> {
     let path = repo::resolve_identity(project_identity)?;
-    Ok(repo::canonicalize(&path)?)
+    let canonical = repo::canonicalize(&path)?;
+    Ok(canonical)
 }
 
 fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<String, Error> {
     if repo.manifest.exists() {
-        return Ok("  \u{2713} ager.yaml (already exists)".to_string());
+        let msg = "  \u{2713} ager.yaml (already exists)".to_string();
+        return Ok(msg);
     }
     let display_path = repo::collapse_tilde(identity_path)?;
     let config = config::Config {
@@ -43,53 +45,62 @@ fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<Strin
         entries: Vec::new(),
     };
     config::write_config(&repo.manifest, &config)?;
-    Ok("  \u{2713} ager.yaml".to_string())
+    let msg = "  \u{2713} ager.yaml".to_string();
+    Ok(msg)
 }
 
 fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {
     let hooks_dir = repo.root.join(".git/hooks");
     let hook_path = hooks_dir.join("pre-commit");
     if hook_path.exists() {
-        return Ok("  \u{2713} pre-commit hook (already exists)".to_string());
+        let msg = "  \u{2713} pre-commit hook (already exists)".to_string();
+        return Ok(msg);
     }
+    let dir_display = hooks_dir.display().to_string();
     fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
-        path: hooks_dir.display().to_string(),
+        path: dir_display,
         source,
     })?;
+    let write_display = hook_path.display().to_string();
     fs::write(&hook_path, PRE_COMMIT_HOOK).map_err(|source| Error::Io {
-        path: hook_path.display().to_string(),
+        path: write_display,
         source,
     })?;
-    fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755)).map_err(|source| {
-        Error::Io {
-            path: hook_path.display().to_string(),
-            source,
-        }
+    let perms_display = hook_path.display().to_string();
+    let perms = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&hook_path, perms).map_err(|source| Error::Io {
+        path: perms_display,
+        source,
     })?;
-    Ok("  \u{2713} pre-commit hook".to_string())
+    let msg = "  \u{2713} pre-commit hook".to_string();
+    Ok(msg)
 }
 
 fn create_post_merge_hook(repo: &Repo) -> Result<String, Error> {
     let hooks_dir = repo.root.join(".git/hooks");
     let hook_path = hooks_dir.join("post-merge");
     if hook_path.exists() {
-        return Ok("  \u{2713} post-merge hook (already exists)".to_string());
+        let msg = "  \u{2713} post-merge hook (already exists)".to_string();
+        return Ok(msg);
     }
+    let dir_display = hooks_dir.display().to_string();
     fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
-        path: hooks_dir.display().to_string(),
+        path: dir_display,
         source,
     })?;
+    let write_display = hook_path.display().to_string();
     fs::write(&hook_path, POST_MERGE_HOOK).map_err(|source| Error::Io {
-        path: hook_path.display().to_string(),
+        path: write_display,
         source,
     })?;
-    fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755)).map_err(|source| {
-        Error::Io {
-            path: hook_path.display().to_string(),
-            source,
-        }
+    let perms_display = hook_path.display().to_string();
+    let perms = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&hook_path, perms).map_err(|source| Error::Io {
+        path: perms_display,
+        source,
     })?;
-    Ok("  \u{2713} post-merge hook".to_string())
+    let msg = "  \u{2713} post-merge hook".to_string();
+    Ok(msg)
 }
 
 fn read_project_identity(repo: &Repo) -> Result<Option<String>, Error> {
@@ -102,7 +113,8 @@ fn read_project_identity(repo: &Repo) -> Result<Option<String>, Error> {
 
 pub fn init(repo: &Repo) -> Result<String, Error> {
     let project_identity = read_project_identity(repo)?;
-    let identity_path = resolve_identity(project_identity.as_deref())?;
+    let identity_ref = project_identity.as_deref();
+    let identity_path = resolve_identity(identity_ref)?;
     let lines = [
         format!(
             "  \u{2713} valid encryption key: {}",
@@ -112,5 +124,6 @@ pub fn init(repo: &Repo) -> Result<String, Error> {
         create_pre_commit_hook(repo)?,
         create_post_merge_hook(repo)?,
     ];
-    Ok(lines.join("\n"))
+    let result = lines.join("\n");
+    Ok(result)
 }

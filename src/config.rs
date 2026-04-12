@@ -41,32 +41,37 @@ pub fn read_config(path: &Path) -> Result<Config, Error> {
 fn config_to_mapping(config: &Config) -> serde_yaml::Mapping {
     let mut map = serde_yaml::Mapping::new();
     if let Some(identity) = &config.identity {
-        map.insert(
-            Value::String("identity".to_string()),
-            Value::String(identity.clone()),
-        );
+        let key = "identity".to_string();
+        let val = identity.clone();
+        let identity_key = Value::String(key);
+        let identity_val = Value::String(val);
+        map.insert(identity_key, identity_val);
     }
     let entries: Vec<Value> = config
         .entries
         .iter()
-        .map(|entry| Value::String(entry.clone()))
+        .map(|entry| {
+            let val = entry.clone();
+            Value::String(val)
+        })
         .collect();
-    map.insert(
-        Value::String("entries".to_string()),
-        Value::Sequence(entries),
-    );
+    let key = "entries".to_string();
+    let entries_key = Value::String(key);
+    let entries_val = Value::Sequence(entries);
+    map.insert(entries_key, entries_val);
     map
 }
 
 pub fn write_config(path: &Path, config: &Config) -> Result<(), Error> {
     let mapping = config_to_mapping(config);
-    let content =
-        serde_yaml::to_string(&Value::Mapping(mapping)).map_err(|source| Error::Yaml {
-            path: path.display().to_string(),
-            source,
-        })?;
+    let value = Value::Mapping(mapping);
+    let path_str = path.display().to_string();
+    let content = serde_yaml::to_string(&value).map_err(|source| Error::Yaml {
+        path: path_str.clone(),
+        source,
+    })?;
     fs::write(path, content).map_err(|source| Error::Io {
-        path: path.display().to_string(),
+        path: path_str,
         source,
     })
 }
@@ -85,7 +90,8 @@ mod tests {
         writeln!(file, "  - secrets/key.txt").expect("write");
         writeln!(file, "  - config.yaml").expect("write");
 
-        let config = read_config(file.path()).expect("read_config");
+        let path = file.path().to_path_buf();
+        let config = read_config(&path).expect("read_config");
         assert_eq!(config.entries, vec!["secrets/key.txt", "config.yaml"]);
         assert!(config.identity.is_none());
     }
@@ -97,7 +103,8 @@ mod tests {
         writeln!(file, "entries:").expect("write");
         writeln!(file, "  - secret.txt").expect("write");
 
-        let config = read_config(file.path()).expect("read_config");
+        let path = file.path().to_path_buf();
+        let config = read_config(&path).expect("read_config");
         assert_eq!(config.identity.as_deref(), Some("/path/to/key.txt"));
         assert_eq!(config.entries, vec!["secret.txt"]);
     }
@@ -107,26 +114,32 @@ mod tests {
         let mut file = tempfile::NamedTempFile::new().expect("tempfile");
         writeln!(file, "entries: []").expect("write");
 
-        let config = read_config(file.path()).expect("read_config");
+        let path = file.path().to_path_buf();
+        let config = read_config(&path).expect("read_config");
         assert!(config.entries.is_empty());
         assert!(config.identity.is_none());
     }
 
     #[test]
     fn returns_error_for_missing_file() {
-        let result = read_config(Path::new("/nonexistent/ager.yaml"));
+        let path = Path::new("/nonexistent/ager.yaml");
+        let result = read_config(path);
         result.expect_err("expected error for missing file");
     }
 
     #[test]
     fn write_and_read_roundtrip() {
         let file = tempfile::NamedTempFile::new().expect("tempfile");
+        let identity = "/path/to/key.txt".to_string();
+        let entry_a = "a.txt".to_string();
+        let entry_b = "b.txt".to_string();
         let config = super::Config {
-            identity: Some("/path/to/key.txt".to_string()),
-            entries: vec!["a.txt".to_string(), "b.txt".to_string()],
+            identity: Some(identity),
+            entries: vec![entry_a, entry_b],
         };
-        write_config(file.path(), &config).expect("write_config");
-        let loaded = read_config(file.path()).expect("read_config");
+        let path = file.path().to_path_buf();
+        write_config(&path, &config).expect("write_config");
+        let loaded = read_config(&path).expect("read_config");
         assert_eq!(loaded.identity.as_deref(), Some("/path/to/key.txt"));
         assert_eq!(loaded.entries, vec!["a.txt", "b.txt"]);
     }

@@ -28,21 +28,21 @@ pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, Error>
             let line = match line {
                 Ok(text) => text,
                 Err(source) => {
-                    return Some(Err(Error::Io {
+                    let err = Err(Error::Io {
                         path: path_str.clone(),
                         source,
-                    }));
+                    });
+                    return Some(err);
                 }
             };
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 return None;
             }
-            Some(
-                trimmed
-                    .parse::<age::x25519::Identity>()
-                    .map_err(Error::Parse),
-            )
+            let parsed = trimmed
+                .parse::<age::x25519::Identity>()
+                .map_err(Error::Parse);
+            Some(parsed)
         })
         .collect()
 }

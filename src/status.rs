@@ -55,7 +55,8 @@ fn is_git_tracked(repo: &Repo, entry: &str) -> Result<bool, Error> {
             path: "git".to_string(),
             source,
         })?;
-    Ok(output.status.success())
+    let tracked = output.status.success();
+    Ok(tracked)
 }
 
 fn determine_state(

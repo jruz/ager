@@ -57,7 +57,8 @@ fn encrypt_file(
     recipients: &[age::x25519::Recipient],
 ) -> Result<(), Error> {
     let plaintext = read_file(plain_path)?;
-    let encryptor = age::Encryptor::with_recipients(recipients.iter().map(as_recipient))?;
+    let mapped = recipients.iter().map(as_recipient);
+    let encryptor = age::Encryptor::with_recipients(mapped)?;
     let mut buf = Vec::new();
     let mut writer = encryptor
         .wrap_output(&mut buf)
@@ -90,14 +91,19 @@ fn encrypt_and_update_lock(
     encrypt_file(plain_path, encrypted_path, recipients)?;
     let plain_data = read_file(plain_path)?;
     let age_data = read_file(encrypted_path)?;
+    let entry_key = entry.to_string();
+    let age_hash = lockfile::compute_hash(&age_data);
+    let plain_hash = lockfile::compute_hash(&plain_data);
     lock.entries.insert(
-        entry.to_string(),
+        entry_key,
         lockfile::EntryHashes {
-            plain_hash: lockfile::compute_hash(&plain_data),
-            age_hash: lockfile::compute_hash(&age_data),
+            age_hash,
+            plain_hash,
         },
     );
-    Ok(EntryResult::Encrypted(entry.to_string()))
+    let name = entry.to_string();
+    let result = EntryResult::Encrypted(name);
+    Ok(result)
 }
 
 fn process_entry(
@@ -109,7 +115,9 @@ fn process_entry(
 ) -> Result<EntryResult, Error> {
     let plain_path = repo.root.join(entry);
     if !plain_path.exists() {
-        return Ok(EntryResult::PlainNotFound(entry.to_string()));
+        let name = entry.to_string();
+        let result = EntryResult::PlainNotFound(name);
+        return Ok(result);
     }
 
     let encrypted_path = repo.root.join(format!("{entry}.age"));
@@ -122,7 +130,11 @@ fn process_entry(
         None if force => {
             return encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock);
         }
-        None => return Ok(EntryResult::NoLockEntry(entry.to_string())),
+        None => {
+            let name = entry.to_string();
+            let result = EntryResult::NoLockEntry(name);
+            return Ok(result);
+        }
     };
 
     let plain_data = read_file(&plain_path)?;
@@ -133,21 +145,34 @@ fn process_entry(
     let age_changed = current_age_hash != lock_entry.age_hash;
 
     match (plain_changed, age_changed) {
-        (false, false) => Ok(EntryResult::Unchanged(entry.to_string())),
+        (false, false) => {
+            let name = entry.to_string();
+            let result = EntryResult::Unchanged(name);
+            Ok(result)
+        }
         (true, false) => {
             encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock)
         }
-        (false, true) => Ok(EntryResult::AgeChangedExternally(entry.to_string())),
+        (false, true) => {
+            let name = entry.to_string();
+            let result = EntryResult::AgeChangedExternally(name);
+            Ok(result)
+        }
         (true, true) if force => {
             encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock)
         }
-        (true, true) => Ok(EntryResult::BothChanged(entry.to_string())),
+        (true, true) => {
+            let name = entry.to_string();
+            let result = EntryResult::BothChanged(name);
+            Ok(result)
+        }
     }
 }
 
 pub fn encrypt(repo: &Repo, force: bool) -> Result<Vec<EntryResult>, Error> {
     let cfg = config::read_config(&repo.manifest)?;
-    let identity_path = crate::repo::resolve_identity(cfg.identity.as_deref())?;
+    let identity_opt = cfg.identity.as_deref();
+    let identity_path = crate::repo::resolve_identity(identity_opt)?;
     let identities = identity::load_identities(&identity_path)?;
     let recipients: Vec<age::x25519::Recipient> =
         identities.iter().map(identity::recipient).collect();
@@ -155,7 +180,8 @@ pub fn encrypt(repo: &Repo, force: bool) -> Result<Vec<EntryResult>, Error> {
     let mut results = Vec::new();
 
     for entry in &cfg.entries {
-        results.push(process_entry(entry, repo, &recipients, &mut lock, force)?);
+        let result = process_entry(entry, repo, &recipients, &mut lock, force)?;
+        results.push(result);
     }
 
     lockfile::write_lockfile(&repo.lockfile, &lock)?;

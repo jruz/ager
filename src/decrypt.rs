@@ -58,7 +58,8 @@ fn decrypt_file(
 ) -> Result<(), Error> {
     let encrypted = read_file(encrypted_path)?;
     let decryptor = age::Decryptor::new(&*encrypted)?;
-    let mut reader = decryptor.decrypt(identities.iter().map(as_identity))?;
+    let identity_refs = identities.iter().map(as_identity);
+    let mut reader = decryptor.decrypt(identity_refs)?;
     let mut decrypted = Vec::new();
     reader
         .read_to_end(&mut decrypted)
@@ -83,14 +84,19 @@ fn decrypt_and_update_lock(
     decrypt_file(encrypted_path, plain_path, identities)?;
     let plain_data = read_file(plain_path)?;
     let age_data = read_file(encrypted_path)?;
+    let entry_key = entry.to_string();
+    let age_hash = lockfile::compute_hash(&age_data);
+    let plain_hash = lockfile::compute_hash(&plain_data);
     lock.entries.insert(
-        entry.to_string(),
+        entry_key,
         lockfile::EntryHashes {
-            plain_hash: lockfile::compute_hash(&plain_data),
-            age_hash: lockfile::compute_hash(&age_data),
+            age_hash,
+            plain_hash,
         },
     );
-    Ok(EntryResult::Decrypted(entry.to_string()))
+    let name = entry.to_string();
+    let result = EntryResult::Decrypted(name);
+    Ok(result)
 }
 
 fn process_entry(
@@ -102,7 +108,9 @@ fn process_entry(
 ) -> Result<EntryResult, Error> {
     let encrypted_path = repo.root.join(format!("{entry}.age"));
     if !encrypted_path.exists() {
-        return Ok(EntryResult::NotEncrypted(entry.to_string()));
+        let name = entry.to_string();
+        let result = EntryResult::NotEncrypted(name);
+        return Ok(result);
     }
 
     let plain_path = repo.root.join(entry);
@@ -115,7 +123,11 @@ fn process_entry(
         None if force => {
             return decrypt_and_update_lock(entry, &encrypted_path, &plain_path, identities, lock);
         }
-        None => return Ok(EntryResult::NoLockEntry(entry.to_string())),
+        None => {
+            let name = entry.to_string();
+            let result = EntryResult::NoLockEntry(name);
+            return Ok(result);
+        }
     };
 
     let plain_data = read_file(&plain_path)?;
@@ -126,27 +138,41 @@ fn process_entry(
     let age_changed = current_age_hash != lock_entry.age_hash;
 
     match (plain_changed, age_changed) {
-        (false, false) => Ok(EntryResult::Unchanged(entry.to_string())),
+        (false, false) => {
+            let name = entry.to_string();
+            let result = EntryResult::Unchanged(name);
+            Ok(result)
+        }
         (false, true) => {
             decrypt_and_update_lock(entry, &encrypted_path, &plain_path, identities, lock)
         }
         (true, false | true) if force => {
             decrypt_and_update_lock(entry, &encrypted_path, &plain_path, identities, lock)
         }
-        (true, false) => Ok(EntryResult::PlainChanged(entry.to_string())),
-        (true, true) => Ok(EntryResult::BothChanged(entry.to_string())),
+        (true, false) => {
+            let name = entry.to_string();
+            let result = EntryResult::PlainChanged(name);
+            Ok(result)
+        }
+        (true, true) => {
+            let name = entry.to_string();
+            let result = EntryResult::BothChanged(name);
+            Ok(result)
+        }
     }
 }
 
 pub fn decrypt(repo: &Repo, force: bool) -> Result<Vec<EntryResult>, Error> {
     let cfg = config::read_config(&repo.manifest)?;
-    let identity_path = crate::repo::resolve_identity(cfg.identity.as_deref())?;
+    let identity_ref = cfg.identity.as_deref();
+    let identity_path = crate::repo::resolve_identity(identity_ref)?;
     let identities = identity::load_identities(&identity_path)?;
     let mut lock = lockfile::read_lockfile(&repo.lockfile)?;
     let mut results = Vec::new();
 
     for entry in &cfg.entries {
-        results.push(process_entry(entry, repo, &identities, &mut lock, force)?);
+        let result = process_entry(entry, repo, &identities, &mut lock, force)?;
+        results.push(result);
     }
 
     lockfile::write_lockfile(&repo.lockfile, &lock)?;

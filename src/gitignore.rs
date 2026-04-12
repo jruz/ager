@@ -5,10 +5,12 @@ use std::process;
 
 fn read_lines(path: &Path) -> Result<Vec<String>, std::io::Error> {
     if !path.exists() {
-        return Ok(Vec::new());
+        let empty = Vec::new();
+        return Ok(empty);
     }
     let content = fs::read_to_string(path)?;
-    Ok(content.lines().map(String::from).collect())
+    let lines = content.lines().map(String::from).collect();
+    Ok(lines)
 }
 
 fn contains_entry(lines: &[String], entry: &str) -> bool {
@@ -33,7 +35,8 @@ pub fn is_ignored_by_git(repo_root: &Path, entry: &str) -> Result<bool, std::io:
         .args(["check-ignore", "--quiet", entry])
         .current_dir(repo_root)
         .output()?;
-    Ok(output.status.success())
+    let ignored = output.status.success();
+    Ok(ignored)
 }
 
 #[cfg(test)]
@@ -60,7 +63,8 @@ mod tests {
         writeln!(file, "secrets.txt").expect("write");
         writeln!(file, "config.yaml").expect("write");
 
-        let added = ensure_gitignored(file.path(), "secrets.txt").expect("ensure_gitignored");
+        let path = file.path();
+        let added = ensure_gitignored(path, "secrets.txt").expect("ensure_gitignored");
         assert!(!added);
     }
 
