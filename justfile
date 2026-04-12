@@ -114,22 +114,22 @@ mermaid-preview:
 
 # ──────────────── RELEASE
 
-release-build-linux:
-    scripts/release-build.sh unknown-linux-gnu x86_64
-    scripts/release-build.sh unknown-linux-gnu aarch64
-
-release-build-macos:
-    scripts/release-build.sh apple-darwin x86_64
-    scripts/release-build.sh apple-darwin aarch64
+release-build OS ARCH:
+    docker run --rm \
+        --volume {{ justfile_directory() }}:/work \
+        --workdir /work \
+        --env REVISION={{ env("REVISION") }} \
+        ghcr.io/rust-cross/cargo-zigbuild:0.21.4 \
+        scripts/release-build.sh {{ OS }} {{ ARCH }}
 
 release-upload TAG:
-    sandbox bun scripts/release-upload.ts {{ TAG }}
+    bun scripts/release-upload.ts {{ TAG }}
 
 release-bump VERSION:
     nu scripts/release-bump.nu {{ VERSION }}
 
 release-delete TAG:
-    sandbox bun scripts/release-delete.ts {{ TAG }}
+    bun scripts/release-delete.ts {{ TAG }}
 
 # ──────────────── SANDBOX
 
