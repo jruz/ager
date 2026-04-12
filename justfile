@@ -118,13 +118,13 @@ release-build OS ARCH:
     nu scripts/release-build.nu {{ OS }} {{ ARCH }}
 
 release-upload TAG:
-    bun scripts/release-upload.ts {{ TAG }}
+    sandbox bun scripts/release-upload.ts {{ TAG }}
 
 release-bump VERSION:
     nu scripts/release-bump.nu {{ VERSION }}
 
 release-delete TAG:
-    bun scripts/release-delete.ts {{ TAG }}
+    sandbox bun scripts/release-delete.ts {{ TAG }}
 
 # ──────────────── SANDBOX
 
