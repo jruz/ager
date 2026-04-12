@@ -125,6 +125,9 @@ release-build-macos:
 release-upload TAG:
     sandbox bun scripts/release-upload.ts {{ TAG }}
 
+release-bump VERSION:
+    nu scripts/release-bump.nu {{ VERSION }}
+
 release-delete TAG:
     sandbox bun scripts/release-delete.ts {{ TAG }}
 
