@@ -119,7 +119,6 @@
               --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts" \
               --setenv PATH "${sandboxPath}:$SELF_DIR" \
               --setenv HOME "$HOME" \
-              --setenv REVISION "''${REVISION:-dev}" \
               --setenv PLAYWRIGHT_BROWSERS_PATH "${pkgs.playwright-driver.browsers}" \
               --setenv PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS "true" \
               --setenv PUPPETEER_EXECUTABLE_PATH "${headlessShellBin}" \
