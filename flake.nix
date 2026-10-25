@@ -32,6 +32,9 @@
         rustVersion = rustToolchain.toolchain.channel;
         cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
         revision = self.rev or "dirty";
+        mermaidFontConfig = pkgs.makeFontsConf {
+          fontDirectories = [ pkgs.dejavu_fonts ];
+        };
         sandboxPath = pkgs.lib.makeBinPath (
           with pkgs;
           [
@@ -81,6 +84,7 @@
             --setenv HOME "$HOME"
             --setenv TMPDIR /tmp
             --setenv PUPPETEER_EXECUTABLE_PATH "${pkgs.chromium}/bin/chromium"
+            --setenv FONTCONFIG_FILE "${mermaidFontConfig}"
             --dev /dev
             --proc /proc
           )
@@ -130,6 +134,7 @@
 
           shellHook = ''
             export PUPPETEER_EXECUTABLE_PATH="${pkgs.chromium}/bin/chromium"
+            export FONTCONFIG_FILE="${mermaidFontConfig}"
             echo ""
             echo "  ${cargoToml.package.name} Development Shell"
             echo "  ───────────────────────────"
