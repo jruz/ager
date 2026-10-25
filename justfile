@@ -1,16 +1,18 @@
 # ──────────────── ALIASES
 
 check:
+    just sandbox-check
     just rust-check
     just nix-check
+    just nu-check
     just mermaid-check
     just woodpecker-check
 
 test:
     just rust-test
 
-run:
-    just rust-run
+run *ARGS='':
+    just rust-run {{ARGS}}
 
 watch:
     just rust-watch
@@ -18,9 +20,22 @@ watch:
 fix:
     just rust-fix
     just nix-fix
+    just nu-fix
 
 install:
-    just rust-install
+    sandbox cargo install \
+        --path . \
+        --locked \
+        --force \
+        --root target/dist
+    install \
+        --directory \
+        --mode=755 \
+        "$HOME/.cargo/bin"
+    install \
+        --mode=755 \
+        target/dist/bin/* \
+        "$HOME/.cargo/bin"
 
 # ──────────────── RUST
 
@@ -33,10 +48,13 @@ rust-cargo-check:
 rust-check:
     just rust-cargo-check
     just rust-fmt-check
-    just rust-clippy
-    just rust-test
+    just rust-clippy-check
+    just rust-machete
 
-rust-clippy *ARGS='':
+rust-machete:
+    sandbox cargo machete --with-metadata
+
+rust-clippy-check *ARGS='':
     sandbox cargo clippy --all-targets {{ARGS}}
 
 rust-clippy-fix *ARGS='':
@@ -55,9 +73,6 @@ rust-fmt-check:
 
 rust-fmt-fix:
     sandbox cargo fmt --all
-
-rust-install:
-    sandbox cargo install --path . --force
 
 rust-outdated:
     sandbox cargo outdated
@@ -92,6 +107,19 @@ nix-fix:
         --exec nixfmt
     statix fix .
     deadnix --edit .
+
+# ──────────────── NUSHELL
+
+nu-check:
+    #!/usr/bin/env nu
+    (^fd --absolute-path --extension nu
+        --exec nu --commands 'nu-check --debug {} | ignore')
+    ^nu-lint --config nu-lint.toml
+
+nu-fix:
+    nu-lint \
+        --config nu-lint.toml \
+        --fix
 
 # ──────────────── MERMAID
 
@@ -128,8 +156,25 @@ release-delete TAG:
 
 # ──────────────── SANDBOX
 
-sandbox-test:
-    sandbox bun scripts/sandbox-test.ts
+[positional-arguments]
+sandbox-check *EXTRA_ALLOWED:
+    just sandbox-isolation-check
+    just sandbox-allowlist-check "$@"
+    just sandbox-tmp-check
+    just sandbox-args-check
+
+sandbox-isolation-check:
+    sandbox bun scripts/sandbox-isolation-check.ts
+
+[positional-arguments]
+sandbox-allowlist-check *EXTRA_ALLOWED:
+    sandbox nu scripts/sandbox-isolation-check.nu "$@"
+
+sandbox-tmp-check:
+    nu scripts/sandbox-tmp-check.nu
+
+sandbox-args-check:
+    nu scripts/sandbox-args-check.nu
 
 # ──────────────── WOODPECKER
 

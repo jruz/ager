@@ -18,14 +18,14 @@ CLI tool for managing age-encrypted files in a git repo.
 
 ## Stack
 
-- Rust edition 2024, toolchain 1.93.1
+- Rust edition 2024, toolchain pinned in `rust-toolchain.toml`
 - `age` for encryption, `clap` (derive) for CLI, `serde_yaml` for config
 - `sha2` for lockfile hashes, `comfy-table` for status output
 - `thiserror` for error enums
 
 ## Development
 
-- `just check` — full check (cargo check, fmt, clippy, test)
+- `just check` — tooling and static checks
 - `just test` — run tests with `cargo nextest`
 - `just fix` — auto-fix fmt + clippy
 - `just run <args>` — run the binary

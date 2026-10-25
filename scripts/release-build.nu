@@ -6,13 +6,7 @@ def main [os: string, arch: string]: nothing -> nothing {
 
     log info $"building ($name) for ($target)"
 
-    (podman run
-        --rm
-        --volume $"(pwd):/workspace"
-        --workdir /workspace
-        --env $"REVISION=($env.REVISION)"
-        ghcr.io/rust-cross/cargo-zigbuild:0.21.4
-        bash -c $"rustup target add ($target) && cargo zigbuild --release --target ($target)")
+    (^podman run --rm --volume $"(pwd):/workspace" --workdir /workspace --env $"REVISION=($env.REVISION)" ghcr.io/rust-cross/cargo-zigbuild:0.21.4 bash -c $"rustup target add ($target) && cargo zigbuild --release --target ($target)")
 
     cp $"target/($target)/release/($name)" $"($name)-($os)-($arch)"
 

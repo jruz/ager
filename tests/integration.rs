@@ -775,7 +775,7 @@ fn encrypt_decrypt_with_tilde_identity() {
     let relative = key_path.strip_prefix(dir_path).expect("strip prefix");
     let tilde_path = format!("~/{}", relative.display());
 
-    let config = format!("identity: {tilde_path}\nentries:\n  - secret.txt\n",);
+    let config = format!("identity: {tilde_path}\nentries:\n  - secret.txt\n");
     let manifest_path = dir_path.join("ager.yaml");
     let secret_path = dir_path.join("secret.txt");
     fs::write(&manifest_path, config).expect("write config");
@@ -817,7 +817,7 @@ fn encrypt_decrypt_with_home_env_identity() {
     let relative = key_path.strip_prefix(dir_path).expect("strip prefix");
     let home_path = format!("$HOME/{}", relative.display());
 
-    let config = format!("identity: {home_path}\nentries:\n  - secret.txt\n",);
+    let config = format!("identity: {home_path}\nentries:\n  - secret.txt\n");
     let manifest_path = dir_path.join("ager.yaml");
     let secret_path = dir_path.join("secret.txt");
     fs::write(&manifest_path, config).expect("write config");

@@ -116,7 +116,7 @@ mod tests {
 
         let path = file.path().to_path_buf();
         let config = read_config(&path).expect("read_config");
-        assert!(config.entries.is_empty());
+        assert_eq!(config.entries, Vec::<String>::new());
         assert!(config.identity.is_none());
     }
 
