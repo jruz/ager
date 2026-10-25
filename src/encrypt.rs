@@ -6,6 +6,7 @@ use crate::config;
 use crate::identity;
 use crate::lockfile;
 use crate::repo::Repo;
+use crate::selection;
 
 pub enum EntryResult {
     AgeChangedExternally(String),
@@ -38,6 +39,9 @@ pub enum Error {
 
     #[error(transparent)]
     Repo(#[from] crate::repo::Error),
+
+    #[error(transparent)]
+    Selection(#[from] selection::Error),
 }
 
 fn as_recipient(recipient: &age::x25519::Recipient) -> &dyn age::Recipient {
@@ -169,8 +173,9 @@ fn process_entry(
     }
 }
 
-pub fn encrypt(repo: &Repo, force: bool) -> Result<Vec<EntryResult>, Error> {
-    let cfg = config::read_config(&repo.manifest)?;
+pub fn encrypt(repo: &Repo, force: bool, path: Option<&Path>) -> Result<Vec<EntryResult>, Error> {
+    let cfg = config::read_operational_config(&repo.manifest)?;
+    let entries = selection::select(&repo.root, &cfg.entries, path, false)?;
     let identity_opt = cfg.identity.as_deref();
     let identity_path = crate::repo::resolve_identity(identity_opt)?;
     let identities = identity::load_identities(&identity_path)?;
@@ -179,7 +184,7 @@ pub fn encrypt(repo: &Repo, force: bool) -> Result<Vec<EntryResult>, Error> {
     let mut lock = lockfile::read_lockfile(&repo.lockfile)?;
     let mut results = Vec::new();
 
-    for entry in &cfg.entries {
+    for entry in entries {
         let result = process_entry(entry, repo, &recipients, &mut lock, force)?;
         results.push(result);
     }

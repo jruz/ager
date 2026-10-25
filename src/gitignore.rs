@@ -18,6 +18,7 @@ fn contains_entry(lines: &[String], entry: &str) -> bool {
 }
 
 pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io::Error> {
+    let entry = entry.trim_start_matches("./");
     let lines = read_lines(gitignore)?;
     if contains_entry(&lines, entry) {
         return Ok(false);
@@ -55,6 +56,17 @@ mod tests {
 
         let content = fs::read_to_string(&gitignore).expect("read");
         assert_eq!(content, "secrets.txt\n");
+    }
+
+    #[test]
+    fn ensure_normalizes_current_directory_prefix() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let gitignore = dir.path().join(".gitignore");
+        ensure_gitignored(&gitignore, "./secret.txt").expect("ensure ignore");
+        let added = ensure_gitignored(&gitignore, "secret.txt").expect("already ignored");
+        assert!(!added);
+        let content = fs::read_to_string(&gitignore).expect("read");
+        assert_eq!(content, "secret.txt\n");
     }
 
     #[test]

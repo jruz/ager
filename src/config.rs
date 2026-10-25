@@ -14,6 +14,9 @@ pub struct Config {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("{0}: plaintext entries ending in .age cannot be monitored")]
+    EncryptedEntry(String),
+
     #[error("{path}: {source}")]
     Io {
         path: String,
@@ -36,6 +39,26 @@ pub fn read_config(path: &Path) -> Result<Config, Error> {
         path: path.display().to_string(),
         source,
     })
+}
+
+pub fn read_operational_config(path: &Path) -> Result<Config, Error> {
+    let config = read_config(path)?;
+    validate_entries(&config)?;
+    Ok(config)
+}
+
+fn validate_entries(config: &Config) -> Result<(), Error> {
+    for entry in &config.entries {
+        if Path::new(entry)
+            .file_name()
+            .is_some_and(|name| name.as_encoded_bytes().ends_with(b".age"))
+        {
+            let entry = entry.clone();
+            let error = Error::EncryptedEntry(entry);
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 fn config_to_mapping(config: &Config) -> serde_yaml::Mapping {
@@ -82,6 +105,37 @@ mod tests {
     use std::path::Path;
 
     use super::{read_config, write_config};
+
+    #[test]
+    fn parsing_allows_legacy_entries_for_cleanup() {
+        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
+        writeln!(file, "entries: [legacy.age]").expect("write");
+        let path = file.path();
+        let config = read_config(path).expect("parse legacy entry");
+        assert_eq!(config.entries, vec!["legacy.age"]);
+        super::read_operational_config(path).expect_err("reject legacy entry");
+    }
+
+    #[test]
+    fn operational_validation_rejects_age_filenames() {
+        for entry in ["key.age", "nested/key.age", "./key.age/", ".age"] {
+            let config = super::Config {
+                entries: vec![entry.to_string()],
+                identity: None,
+            };
+            let error = super::validate_entries(&config).expect_err("reject age source");
+            assert!(matches!(error, super::Error::EncryptedEntry(_)));
+        }
+    }
+
+    #[test]
+    fn operational_validation_accepts_plaintext_entries() {
+        let config = super::Config {
+            entries: vec!["key.txt".to_string(), "nested.age/key".to_string()],
+            identity: None,
+        };
+        super::validate_entries(&config).expect("valid plaintext entries");
+    }
 
     #[test]
     fn reads_entries_from_yaml() {

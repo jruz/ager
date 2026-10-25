@@ -128,7 +128,7 @@ fn identity_display(identity: Option<&str>) -> Result<Option<String>, Error> {
 }
 
 pub fn status(repo: &Repo) -> Result<StatusReport, Error> {
-    let cfg = config::read_config(&repo.manifest)?;
+    let cfg = config::read_operational_config(&repo.manifest)?;
     let identity_ref = cfg.identity.as_deref();
     let identity = identity_display(identity_ref)?;
     let lock = lockfile::read_lockfile(&repo.lockfile)?;

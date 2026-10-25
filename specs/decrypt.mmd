@@ -3,6 +3,17 @@ title: Decrypt
 ---
 
 flowchart TD
+    Input([ager decrypt with optional PATH]) --> Config{valid plaintext entries?}
+    Config -->|no| InvalidConfig[/error: .age source entry/]
+    Config -->|yes| Selection{PATH supplied?}
+    Selection -->|no| Start
+    Selection -->|yes| Resolve[resolve plaintext name or .age alias from current directory]
+    Resolve --> Validate{inside repo and one monitored match?}
+    Validate -->|no| InvalidPath[/error before writes/]
+    Validate -->|yes| Pair{plaintext and ciphertext paths symlink-free?}
+    Pair -->|no| InvalidPath
+    Pair -->|yes| Selected[process original manifest key even with absent plaintext]
+    Selected --> Start
     Start([entry in ager.yaml]) --> CheckAge{.age exists?}
 
     CheckAge -->|no| Err[/error: $file not encrypted, run ager encrypt/]
@@ -24,9 +35,9 @@ flowchart TD
     Compare -->|plain same, age same| Skip[skip: unchanged]
     Compare -->|age changed, plain same| Decrypt3[decrypt .age → plain]
     Decrypt3 --> UpdateHash3[update plain_hash + age_hash]
-    Compare -->|age same, plain changed| ErrPlainChanged[/error: plain changed, run ager encrypt/]
-    Compare -->|both changed| CheckForce{--force?}
-    CheckForce -->|no| ErrConflict[/error: both changed, use --force/]
+    Compare -->|plain changed| CheckForce{--force?}
+    CheckForce -->|no, age same| ErrPlainChanged[/error: plain changed, run ager encrypt/]
+    CheckForce -->|no, both changed| ErrConflict[/error: both changed, use --force/]
     CheckForce -->|yes| Decrypt4[decrypt .age → plain]
     Decrypt4 --> UpdateHash4[update plain_hash + age_hash]
 
@@ -36,5 +47,5 @@ flowchart TD
     classDef hash fill:#cba6f7,color:#1e1e2e,stroke:#1e1e2e
 
     class Skip ok
-    class Err,ErrNoLock,ErrPlainChanged,ErrConflict error
+    class InvalidConfig,InvalidPath,Err,ErrNoLock,ErrPlainChanged,ErrConflict error
     class UpdateHash1,UpdateHash2,UpdateHash3,UpdateHash4 hash

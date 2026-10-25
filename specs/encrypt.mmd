@@ -3,6 +3,17 @@ title: Encrypt
 ---
 
 flowchart TD
+    Input([ager encrypt with optional PATH]) --> Config{valid plaintext entries?}
+    Config -->|no| InvalidConfig[/error: .age source entry/]
+    Config -->|yes| Selection{PATH supplied?}
+    Selection -->|no| Start
+    Selection -->|yes| Resolve[resolve from current directory without following symlinks]
+    Resolve --> Validate{inside repo and one monitored match?}
+    Validate -->|no| InvalidPath[/error before writes/]
+    Validate -->|yes| Pair{plaintext and ciphertext paths symlink-free?}
+    Pair -->|no| InvalidPath
+    Pair -->|yes| Selected[process original manifest key only]
+    Selected --> Start
     Start([entry in ager.yaml]) --> CheckPlain{plain exists?}
 
     CheckPlain -->|no| Err[/error: plain not found, remove from ager.yaml/]
@@ -36,5 +47,5 @@ flowchart TD
     classDef hash fill:#cba6f7,color:#1e1e2e,stroke:#1e1e2e
 
     class Skip ok
-    class Err,ErrNoLock,ErrAgeChanged,ErrConflict error
+    class InvalidConfig,InvalidPath,Err,ErrNoLock,ErrAgeChanged,ErrConflict error
     class UpdateHash1,UpdateHash2,UpdateHash3,UpdateHash4 hash

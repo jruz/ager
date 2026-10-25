@@ -2,6 +2,8 @@
 pub enum Command {
     #[command(about = "Decrypt .age files back to plaintext")]
     Decrypt {
+        #[arg(help = "Monitored plaintext path or .age alias, relative to the current directory")]
+        path: Option<std::path::PathBuf>,
         #[arg(
             long,
             help = "Overwrite local changes when both plain and .age have changed"
@@ -10,6 +12,8 @@ pub enum Command {
     },
     #[command(about = "Encrypt plaintext files listed in ager.yaml")]
     Encrypt {
+        #[arg(help = "Monitored plaintext path, relative to the current directory")]
+        path: Option<std::path::PathBuf>,
         #[arg(
             long,
             help = "Overwrite .age file when both plain and .age have changed"

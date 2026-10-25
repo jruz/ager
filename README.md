@@ -36,9 +36,22 @@ ager status
 | Command | Description |
 |---------|-------------|
 | `ager init` | Initialize ager in the current git repo |
-| `ager encrypt` | Encrypt plaintext files listed in `ager.yaml` |
-| `ager decrypt` | Decrypt `.age` files back to plaintext |
+| `ager encrypt [PATH]` | Encrypt all configured files or one monitored plaintext path |
+| `ager decrypt [PATH]` | Decrypt all configured files or one monitored plaintext path or `.age` alias |
 | `ager status` | Show encryption status of all entries |
+
+### Select one file
+
+```sh
+ager encrypt secrets/api-key.txt
+ager decrypt secrets/api-key.txt.age
+```
+
+- Omit `PATH` to process all configured entries.
+- Selected files must already be listed in `ager.yaml`.
+- Paths resolve from the current directory and must stay inside the repository.
+- Symlink paths are rejected.
+- Decrypt accepts the plaintext name or its `.age` alias.
 
 ### Flags
 

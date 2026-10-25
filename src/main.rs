@@ -9,6 +9,7 @@ mod identity;
 mod init;
 mod lockfile;
 mod repo;
+mod selection;
 mod status;
 mod version;
 
@@ -113,8 +114,9 @@ fn run() -> Result<(String, i32), error::Error> {
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
-        cli::Command::Decrypt { force } => {
-            let results = decrypt::decrypt(&repo, force)?;
+        cli::Command::Decrypt { force, path } => {
+            let path = path.as_deref();
+            let results = decrypt::decrypt(&repo, force, path)?;
             let has_errors = results.iter().any(|result| {
                 matches!(
                     result,
@@ -147,8 +149,9 @@ fn run() -> Result<(String, i32), error::Error> {
             let code = i32::from(has_errors);
             (msg, code)
         }
-        cli::Command::Encrypt { force } => {
-            let results = encrypt::encrypt(&repo, force)?;
+        cli::Command::Encrypt { force, path } => {
+            let path = path.as_deref();
+            let results = encrypt::encrypt(&repo, force, path)?;
             let has_errors = results.iter().any(|result| {
                 matches!(
                     result,
