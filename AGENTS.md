@@ -30,6 +30,14 @@ CLI tool for managing age-encrypted files in a git repo.
 - `just fix` — auto-fix fmt + clippy
 - `just run <args>` — run the binary
 
+## Documentation
+
+- Use friendly, plain language in docs and CLI messages.
+- Keep the README focused on essential usage.
+- Explain errors with a clear next step.
+- State which file a destructive action overwrites or deletes.
+- Keep unrelated wording changes in a separate commit.
+
 ## Lints
 
 - Strict clippy: pedantic, nursery, restriction all denied
