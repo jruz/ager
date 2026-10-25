@@ -142,8 +142,11 @@ mermaid-preview:
 
 # ──────────────── RELEASE
 
-release-build OS ARCH:
-    nu scripts/release-build.nu {{ OS }} {{ ARCH }}
+release-build TARGET:
+    nu scripts/release-build.nu {{ TARGET }}
+
+release-build-all:
+    nu scripts/release-build.nu all
 
 release-upload TAG:
     sandbox bun scripts/release-upload.ts {{ TAG }}

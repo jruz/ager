@@ -2,21 +2,12 @@ when:
   - event: tag
 
 steps:
-  - name: BUILD_LINUX
+  - name: BUILD
     image: bash
     environment:
       REVISION: ${CI_COMMIT_SHA}
     commands:
-      - nix develop --command nu scripts/release-build.nu unknown-linux-musl x86_64
-      - nix develop --command nu scripts/release-build.nu unknown-linux-musl aarch64
-
-  - name: BUILD_MACOS
-    image: bash
-    environment:
-      REVISION: ${CI_COMMIT_SHA}
-    commands:
-      - nix develop --command nu scripts/release-build.nu apple-darwin x86_64
-      - nix develop --command nu scripts/release-build.nu apple-darwin aarch64
+      - nix develop --command just release-build-all
 
   - name: RELEASE
     image: bash
