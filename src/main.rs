@@ -34,7 +34,7 @@ fn format_status_table(results: &[status::EntryStatus]) -> String {
     use comfy_table::{Cell, Color, ContentArrangement, Table};
 
     let mut table = Table::new();
-    table.load_preset(ASCII_MARKDOWN);
+    table.load_style(ASCII_MARKDOWN);
     table.set_content_arrangement(ContentArrangement::Dynamic);
     table.set_header(vec!["entry", "state", "gitignored"]);
 
