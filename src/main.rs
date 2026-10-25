@@ -63,6 +63,15 @@ fn format_status_table(results: &[status::EntryStatus]) -> String {
     table.to_string()
 }
 
+fn format_status_report(report: &status::StatusReport) -> String {
+    let table = format_status_table(&report.entries);
+    let Some(identity) = &report.identity else {
+        return table;
+    };
+    let lines = [format!("identity: {identity}"), table];
+    lines.join("\n")
+}
+
 fn error_messages(results: &[status::EntryStatus]) -> Vec<String> {
     let mut messages = Vec::new();
     for es in results {
@@ -187,14 +196,14 @@ fn run() -> Result<(String, i32), error::Error> {
         }
         cli::Command::Init => (init::init(&repo)?, EXIT_OK),
         cli::Command::Status => {
-            let results = status::status(&repo)?;
-            let table = format_status_table(&results);
-            let errors = error_messages(&results);
-            let mut lines = vec![table];
+            let report = status::status(&repo)?;
+            let errors = error_messages(&report.entries);
+            let status_output = format_status_report(&report);
+            let mut lines = vec![status_output];
             for msg in &errors {
                 lines.push(format!("\x1b[31merror: {msg}\x1b[0m"));
             }
-            let failed = has_failure(&results);
+            let failed = has_failure(&report.entries);
             let code = i32::from(failed);
             let output = lines.join("\n");
             (output, code)

@@ -23,6 +23,11 @@ pub struct EntryStatus {
     pub tracked: bool,
 }
 
+pub struct StatusReport {
+    pub entries: Vec<EntryStatus>,
+    pub identity: Option<String>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -36,6 +41,9 @@ pub enum Error {
 
     #[error(transparent)]
     Lockfile(#[from] lockfile::Error),
+
+    #[error(transparent)]
+    Repo(#[from] crate::repo::Error),
 }
 
 fn read_file(root: &std::path::Path, name: &str) -> Result<Vec<u8>, Error> {
@@ -107,12 +115,29 @@ fn entry_status(repo: &Repo, entry: &str, lock: &lockfile::Lockfile) -> Result<E
     })
 }
 
-pub fn status(repo: &Repo) -> Result<Vec<EntryStatus>, Error> {
+fn identity_display(identity: Option<&str>) -> Result<Option<String>, Error> {
+    let Some(identity_value) = identity else {
+        return Ok(None);
+    };
+    let identity_option = Some(identity_value);
+    let path = crate::repo::resolve_identity(identity_option)?;
+    let canonical = crate::repo::canonicalize(&path)?;
+    let display = canonical.display().to_string();
+    let result = Some(display);
+    Ok(result)
+}
+
+pub fn status(repo: &Repo) -> Result<StatusReport, Error> {
     let cfg = config::read_config(&repo.manifest)?;
+    let identity_ref = cfg.identity.as_deref();
+    let identity = identity_display(identity_ref)?;
     let lock = lockfile::read_lockfile(&repo.lockfile)?;
 
-    cfg.entries
+    let entries = cfg
+        .entries
         .iter()
         .map(|entry| entry_status(repo, entry, &lock))
-        .collect()
+        .collect::<Result<Vec<EntryStatus>, Error>>()?;
+
+    Ok(StatusReport { entries, identity })
 }

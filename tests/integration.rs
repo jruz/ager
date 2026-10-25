@@ -500,6 +500,51 @@ fn status_empty_manifest() {
 }
 
 #[test]
+fn status_resolves_home_env_identity() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir_path = dir.path();
+    git_init(dir_path);
+    let config_dir = write_identity(dir_path);
+    let key_path = config_dir.join("sops/age/keys.txt");
+    let relative = key_path.strip_prefix(dir_path).expect("strip prefix");
+    let home_path = format!("$HOME/{}", relative.display());
+    let config = format!("identity: {home_path}\nentries: []\n");
+    let manifest_path = dir_path.join("ager.yaml");
+    fs::write(&manifest_path, config).expect("write config");
+
+    let pred = contains(format!("identity: {}", key_path.display()));
+    ager()
+        .env("HOME", dir_path)
+        .arg("status")
+        .current_dir(dir_path)
+        .assert()
+        .success()
+        .stdout(pred);
+}
+
+#[test]
+fn status_fails_for_relative_home_identity() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir_path = dir.path();
+    git_init(dir_path);
+
+    let config = "identity: home/.config/sops/age/keys.txt\nentries: []\n";
+    let manifest_path = dir_path.join("ager.yaml");
+    fs::write(&manifest_path, config).expect("write config");
+
+    let has_relative_path = contains("home/.config/sops/age/keys.txt is a relative path");
+    let has_hint = contains("use ~/... or $HOME/...");
+    let pred = has_relative_path.and(has_hint);
+    ager()
+        .env("HOME", dir_path)
+        .arg("status")
+        .current_dir(dir_path)
+        .assert()
+        .failure()
+        .stderr(pred);
+}
+
+#[test]
 fn status_tracked_file_shows_error() {
     let dir = tempfile::tempdir().expect("tempdir");
     let dir_path = dir.path();
@@ -759,6 +804,70 @@ fn encrypt_decrypt_with_tilde_identity() {
 
     let content = fs::read_to_string(&secret_path).expect("read");
     assert_eq!(content, "tilde identity data");
+}
+
+#[test]
+fn encrypt_decrypt_with_home_env_identity() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir_path = dir.path();
+    git_init(dir_path);
+    let config_dir = write_identity(dir_path);
+    let key_path = config_dir.join("sops/age/keys.txt");
+
+    let relative = key_path.strip_prefix(dir_path).expect("strip prefix");
+    let home_path = format!("$HOME/{}", relative.display());
+
+    let config = format!("identity: {home_path}\nentries:\n  - secret.txt\n",);
+    let manifest_path = dir_path.join("ager.yaml");
+    let secret_path = dir_path.join("secret.txt");
+    fs::write(&manifest_path, config).expect("write config");
+    fs::write(&secret_path, "home env identity data").expect("write");
+
+    let pred = contains("encrypted: secret.txt");
+    let mut cmd = ager();
+    cmd.env("HOME", dir_path)
+        .arg("encrypt")
+        .current_dir(dir_path)
+        .assert()
+        .success()
+        .stdout(pred);
+
+    fs::remove_file(&secret_path).expect("remove plaintext");
+
+    let decrypt_pred = contains("decrypted: secret.txt");
+    let mut decrypt_cmd = ager();
+    decrypt_cmd
+        .env("HOME", dir_path)
+        .arg("decrypt")
+        .current_dir(dir_path)
+        .assert()
+        .success()
+        .stdout(decrypt_pred);
+
+    let content = fs::read_to_string(&secret_path).expect("read");
+    assert_eq!(content, "home env identity data");
+}
+
+#[test]
+fn encrypt_fails_for_relative_home_identity() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dir_path = dir.path();
+    git_init(dir_path);
+
+    let config = "identity: home/.config/sops/age/keys.txt\nentries:\n  - secret.txt\n";
+    let manifest_path = dir_path.join("ager.yaml");
+    fs::write(&manifest_path, config).expect("write config");
+
+    let has_relative_path = contains("home/.config/sops/age/keys.txt is a relative path");
+    let has_hint = contains("use ~/... or $HOME/...");
+    let pred = has_relative_path.and(has_hint);
+    let mut cmd = ager();
+    cmd.env("HOME", dir_path)
+        .arg("encrypt")
+        .current_dir(dir_path)
+        .assert()
+        .failure()
+        .stderr(pred);
 }
 
 #[test]

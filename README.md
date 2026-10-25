@@ -79,3 +79,5 @@ entries:
 1. `identity` field in `ager.yaml` (project-level)
 2. `$XDG_CONFIG_HOME/sops/age/keys.txt`
 3. `~/.config/sops/age/keys.txt`
+
+Home-relative identity paths must use `~/...` or `$HOME/...`; `home/...` is a relative path.

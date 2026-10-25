@@ -22,6 +22,9 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    #[error("{0} is a relative path; use ~/... or $HOME/... for home-relative identity paths")]
+    RelativeHomePath(String),
+
     #[error(transparent)]
     StripPrefix(#[from] std::path::StripPrefixError),
 }
@@ -79,11 +82,21 @@ pub fn collapse_tilde(path: &Path) -> Result<String, Error> {
     Ok(format!("~/{}", rest.display()))
 }
 
-fn expand_tilde(path_str: &str) -> Result<PathBuf, Error> {
+fn expand_home(path_str: &str) -> Result<PathBuf, Error> {
     if let Some(rest) = path_str.strip_prefix("~/") {
         let home = app_env::home_path()?;
         let expanded = home.join(rest);
         return Ok(expanded);
+    }
+    if let Some(rest) = path_str.strip_prefix("$HOME/") {
+        let home = app_env::home_path()?;
+        let expanded = home.join(rest);
+        return Ok(expanded);
+    }
+    if path_str.starts_with("home/") {
+        let path = path_str.to_string();
+        let error = Error::RelativeHomePath(path);
+        return Err(error);
     }
     let path = PathBuf::from(path_str);
     Ok(path)
@@ -91,7 +104,7 @@ fn expand_tilde(path_str: &str) -> Result<PathBuf, Error> {
 
 pub fn resolve_identity(project_identity: Option<&str>) -> Result<PathBuf, Error> {
     if let Some(path_str) = project_identity {
-        let path = expand_tilde(path_str)?;
+        let path = expand_home(path_str)?;
         if !path.exists() {
             return Err(Error::Io {
                 path: path.display().to_string(),
