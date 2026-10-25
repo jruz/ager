@@ -9,6 +9,7 @@ use assert_cmd::assert::OutputAssertExt as _;
 use sha2::Digest as _;
 
 const EXIT_ERROR: i32 = 1;
+const EXIT_USAGE: i32 = 2;
 const EXIT_OK: i32 = 0;
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -709,6 +710,276 @@ fn only_successful_selected_encryption_adds_ignore_rules() {
         .assert()
         .code(EXIT_OK);
     assert!(!fixture.directory.path().join(".gitignore").exists());
+}
+
+#[test]
+fn add_registers_only_selected_file_and_roundtrips_from_nested_directory() {
+    let fixture = encrypted_fixture();
+    apply_state(&fixture, "encrypt", State::BothChanged);
+    let names = ["secret.txt", "secret.txt.age", "other.txt", "other.txt.age"];
+    let before = snapshot(&fixture, &names);
+    let old_lock = lock(&fixture).entries;
+    let root = fixture.directory.path();
+    let original_bytes = read(&fixture, "ager.yaml");
+    let original: serde_yaml::Value =
+        serde_yaml::from_slice(&original_bytes).expect("parse manifest");
+    write(&fixture, ".gitignore", b"secret.txt\nother.txt");
+    write(&fixture, "secrets/my key.txt", b"new\0\xff\n");
+    let work = root.join("work");
+    ager(&fixture)
+        .current_dir(work)
+        .args(["add", "../secrets/../secrets/my key.txt"])
+        .assert()
+        .code(EXIT_OK)
+        .stdout("added: secrets/my key.txt\n");
+    assert_eq!(snapshot(&fixture, &names), before);
+    let updated_bytes = read(&fixture, "ager.yaml");
+    let updated: serde_yaml::Value =
+        serde_yaml::from_slice(&updated_bytes).expect("parse updated manifest");
+    assert_eq!(updated.get("identity"), original.get("identity"));
+    let entries = updated
+        .get("entries")
+        .expect("entries")
+        .as_sequence()
+        .expect("sequence");
+    assert_eq!(entries.len(), 3);
+    for (key, hashes) in old_lock {
+        assert_eq!(lock(&fixture).entries.get(&key), Some(&hashes));
+    }
+    assert_selected_hashes(&fixture, "secrets/my key.txt");
+    assert_eq!(
+        read(&fixture, ".gitignore"),
+        b"secret.txt\nother.txt\nsecrets/my key.txt\n"
+    );
+    let output = Command::new("git")
+        .args(["check-ignore", "--quiet", "--", "secrets/my key.txt"])
+        .current_dir(root)
+        .output()
+        .expect("git check-ignore");
+    assert!(output.status.success());
+    let ciphertext = read(&fixture, "secrets/my key.txt.age");
+    remove(&fixture, "secrets/my key.txt");
+    let secrets = root.join("secrets");
+    ager(&fixture)
+        .current_dir(secrets)
+        .args(["decrypt", "my key.txt.age"])
+        .assert()
+        .code(EXIT_OK);
+    assert_eq!(read(&fixture, "secrets/my key.txt"), b"new\0\xff\n");
+    assert_eq!(read(&fixture, "secrets/my key.txt.age"), ciphertext);
+    ager(&fixture)
+        .args(["encrypt", "secrets/my key.txt"])
+        .assert()
+        .code(EXIT_OK);
+}
+
+#[test]
+fn add_refusals_preserve_repository_bytes() {
+    let absent = fixture(&[]);
+    let fixture = encrypted_fixture();
+    write(&fixture, "unmanaged.txt", b"unmanaged");
+    write(&fixture, "unmanaged.txt.age", b"existing ciphertext");
+    let names = tracked_files();
+    let before = snapshot(&fixture, &names);
+    for selector in [
+        "./secret.txt",
+        "missing.txt",
+        "unmanaged.txt",
+        "secret.txt.age",
+        "../outside.txt",
+    ] {
+        ager(&fixture)
+            .args(["add", selector])
+            .assert()
+            .code(EXIT_ERROR);
+        assert_eq!(snapshot(&fixture, &names), before, "selector: {selector}");
+    }
+    write(&absent, "secret.txt", b"plain");
+    remove(&absent, "ager.yaml");
+    let absent_before = snapshot(&absent, &names);
+    let guidance = predicates::str::contains("run ager init");
+    ager(&absent)
+        .args(["add", "secret.txt"])
+        .assert()
+        .code(EXIT_ERROR)
+        .stderr(guidance);
+    assert_eq!(snapshot(&absent, &names), absent_before);
+}
+
+#[test]
+fn add_accepts_absolute_and_leading_hyphen_paths_and_rejects_age_sources() {
+    for selector in ["./secret.txt", "-key.txt", "absolute"] {
+        let fixture = fixture(&[]);
+        let root = fixture.directory.path();
+        let name = if selector == "absolute" {
+            "secret.txt"
+        } else {
+            selector
+        };
+        write(&fixture, name, b"new file");
+        let path = if selector == "absolute" {
+            root.join(name)
+        } else {
+            PathBuf::from(name)
+        };
+        ager(&fixture)
+            .args(["add", "--"])
+            .arg(path)
+            .assert()
+            .code(EXIT_OK);
+        let key = name.trim_start_matches("./");
+        assert_selected_hashes(&fixture, key);
+        ager(&fixture)
+            .args(["add", "--", name])
+            .assert()
+            .code(EXIT_ERROR);
+    }
+    let fixture = fixture(&[]);
+    write(&fixture, "secret.txt.age", b"not a source");
+    let names = tracked_files();
+    let before = snapshot(&fixture, &names);
+    let guidance = predicates::str::contains("ending in .age");
+    ager(&fixture)
+        .args(["add", "secret.txt.age"])
+        .assert()
+        .code(EXIT_ERROR)
+        .stderr(guidance);
+    assert_eq!(snapshot(&fixture, &names), before);
+}
+
+#[test]
+fn add_rejects_source_ciphertext_and_parent_symlinks_before_writes() {
+    for name in ["secret.txt", "secret.txt.age", "linked"] {
+        let fixture = fixture(&[]);
+        write(&fixture, "secret.txt", b"plain");
+        let root = fixture.directory.path();
+        let external = tempfile::tempdir().expect("external directory");
+        let target = external.path().join("target");
+        fs::write(&target, b"external").expect("external file");
+        let link = root.join(name);
+        let external_root = external.path();
+        let selector = if name == "linked" {
+            unix_fs::symlink(external_root, &link).expect("parent symlink");
+            "linked/../secret.txt"
+        } else {
+            if name == "secret.txt" {
+                remove(&fixture, name);
+            }
+            unix_fs::symlink(&target, &link).expect("file symlink");
+            "secret.txt"
+        };
+        let names = tracked_files();
+        let before = snapshot(&fixture, &names);
+        let guidance = predicates::str::contains("symlinks");
+        ager(&fixture)
+            .args(["add", selector])
+            .assert()
+            .code(EXIT_ERROR)
+            .stderr(guidance);
+        assert_eq!(snapshot(&fixture, &names), before);
+        assert_eq!(fs::read(&target).expect("external bytes"), b"external");
+    }
+}
+
+#[test]
+fn add_write_failure_reports_partial_state_and_can_be_retried() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = fixture(&[]);
+    write(&fixture, "secret.txt", b"retained plaintext");
+    let root = fixture.directory.path();
+    let manifest = root.join("ager.yaml");
+    let before = read(&fixture, "ager.yaml");
+    let readonly = fs::Permissions::from_mode(0o444);
+    fs::set_permissions(&manifest, readonly).expect("make manifest readonly");
+    let incomplete = predicates::str::contains("could not finish adding the file");
+    let retained = predicates::str::contains("Your original file is unchanged");
+    let retry = predicates::str::contains("Otherwise, retry ager add");
+    ager(&fixture)
+        .args(["add", "secret.txt"])
+        .assert()
+        .code(EXIT_ERROR)
+        .stderr(incomplete)
+        .stderr(retained)
+        .stderr(retry);
+    assert_eq!(read(&fixture, "ager.yaml"), before);
+    assert_eq!(read(&fixture, "secret.txt"), b"retained plaintext");
+    assert_eq!(read(&fixture, ".gitignore"), b"secret.txt\n");
+    assert!(!root.join("secret.txt.age").exists());
+    assert!(!root.join("ager-lock.yaml").exists());
+    let writable = fs::Permissions::from_mode(0o644);
+    fs::set_permissions(manifest, writable).expect("repair permissions");
+    ager(&fixture)
+        .args(["add", "secret.txt"])
+        .assert()
+        .code(EXIT_OK);
+    assert_selected_hashes(&fixture, "secret.txt");
+    assert_eq!(read(&fixture, ".gitignore"), b"secret.txt\n");
+}
+
+#[test]
+fn add_lock_write_failure_retains_registered_ciphertext_and_supports_recovery() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = encrypted_fixture();
+    write(&fixture, "unmanaged.txt", b"new plaintext");
+    let root = fixture.directory.path();
+    let lock_path = root.join("ager-lock.yaml");
+    let old_lock = read(&fixture, "ager-lock.yaml");
+    let readonly = fs::Permissions::from_mode(0o444);
+    fs::set_permissions(&lock_path, readonly).expect("make lock readonly");
+    let incomplete = predicates::str::contains("could not finish adding the file");
+    let recovery = predicates::str::contains("delete only its newly created .age file");
+    ager(&fixture)
+        .args(["add", "unmanaged.txt"])
+        .assert()
+        .code(EXIT_ERROR)
+        .stderr(incomplete)
+        .stderr(recovery);
+    assert_eq!(read(&fixture, "unmanaged.txt"), b"new plaintext");
+    assert!(root.join("unmanaged.txt.age").is_file());
+    assert_eq!(read(&fixture, "ager-lock.yaml"), old_lock);
+    let writable = fs::Permissions::from_mode(0o644);
+    fs::set_permissions(lock_path, writable).expect("repair lock");
+    remove(&fixture, "unmanaged.txt.age");
+    ager(&fixture)
+        .args(["encrypt", "unmanaged.txt"])
+        .assert()
+        .code(EXIT_OK);
+    assert_selected_hashes(&fixture, "unmanaged.txt");
+    let old: Lockfile = serde_yaml::from_slice(&old_lock).expect("old lock");
+    for (key, hashes) in old.entries {
+        assert_eq!(lock(&fixture).entries.get(&key), Some(&hashes));
+    }
+}
+
+#[test]
+fn add_preflight_errors_and_help() {
+    for broken in ["identity.txt", "ager-lock.yaml"] {
+        let fixture = fixture(&[]);
+        write(&fixture, "secret.txt", b"plaintext");
+        write(&fixture, broken, b"invalid: [");
+        let names = tracked_files();
+        let before = snapshot(&fixture, &names);
+        ager(&fixture)
+            .args(["add", "secret.txt"])
+            .assert()
+            .code(EXIT_ERROR);
+        assert_eq!(snapshot(&fixture, &names), before);
+    }
+    let fixture = fixture(&[]);
+    let description = predicates::str::contains("Add a file to ager and encrypt it");
+    let usage = predicates::str::contains("<PATH>");
+    ager(&fixture)
+        .args(["add", "--help"])
+        .assert()
+        .code(EXIT_OK)
+        .stdout(description)
+        .stdout(usage);
+    ager(&fixture)
+        .args(["add", "--force", "secret.txt"])
+        .assert()
+        .code(EXIT_USAGE);
 }
 
 #[test]

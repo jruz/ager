@@ -1,0 +1,32 @@
+---
+title: Add
+---
+
+flowchart TD
+    Start([ager add path]) --> Preflight[require initialized manifest; normalize invocation-relative path; reject outside paths and symlinks on source and ciphertext]
+    Preflight --> CheckTracked{normalized path already monitored?}
+
+    CheckTracked -->|yes| ErrExists[/error: already tracked/]
+
+    CheckTracked -->|no| CheckPlain{plain file exists?}
+
+    CheckPlain -->|no| ErrNotFound[/error: file not found/]
+
+    CheckPlain -->|yes| Collision{ciphertext exists?}
+    Collision -->|yes| ErrCollision[/error: ciphertext already exists; no files changed/]
+    Collision -->|no| Prepare[reject .age source; read plaintext and lock; load identity; encrypt in memory]
+    Prepare --> Gitignore[1. ensure plaintext ignored]
+    Gitignore --> AddEntry[2. save manifest preserving identity and unrelated entries]
+    AddEntry --> Encrypt[3. create ciphertext exclusively; never overwrite]
+    Encrypt --> UpdateHash[4. save hashes preserving unrelated lock records]
+    UpdateHash --> Done[added: $path]
+    Gitignore & AddEntry & Encrypt & UpdateHash -->|I/O failure| Recovery[/report failure and retained plaintext; earlier writes may remain; repair failed metadata; if registered remove only new incomplete ciphertext then targeted encrypt; otherwise retry add/]
+    Prepare -->|failure| ErrPreflight[/error: no files changed/]
+
+    classDef ok fill:#a6e3a1,color:#1e1e2e,stroke:#1e1e2e
+    classDef error fill:#f38ba8,color:#1e1e2e,stroke:#1e1e2e
+    classDef hash fill:#cba6f7,color:#1e1e2e,stroke:#1e1e2e
+
+    class Done ok
+    class ErrExists,ErrNotFound,ErrCollision,ErrPreflight,Recovery error
+    class UpdateHash,Gitignore hash

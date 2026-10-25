@@ -47,7 +47,7 @@ pub fn read_operational_config(path: &Path) -> Result<Config, Error> {
     Ok(config)
 }
 
-fn validate_entries(config: &Config) -> Result<(), Error> {
+pub fn validate_entries(config: &Config) -> Result<(), Error> {
     for entry in &config.entries {
         if Path::new(entry)
             .file_name()

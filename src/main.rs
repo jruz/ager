@@ -1,3 +1,4 @@
+mod add;
 mod cli;
 mod config;
 mod decrypt;
@@ -109,11 +110,28 @@ fn has_failure(results: &[status::EntryStatus]) -> bool {
         .any(|es| es.state != status::EntryState::Ok || !es.gitignored || es.tracked)
 }
 
+fn status_output(report: &status::StatusReport) -> (String, i32) {
+    let errors = error_messages(&report.entries);
+    let status_output = format_status_report(report);
+    let mut lines = vec![status_output];
+    for msg in &errors {
+        lines.push(format!("\x1b[31merror: {msg}\x1b[0m"));
+    }
+    let failed = has_failure(&report.entries);
+    let code = i32::from(failed);
+    let output = lines.join("\n");
+    (output, code)
+}
+
 fn run() -> Result<(String, i32), error::Error> {
     let cli: cli::Cli = clap::Parser::parse();
     let repo = repo::discover()?;
 
     let (msg, code) = match cli.command {
+        cli::Command::Add { path } => {
+            let entry = add::add(&repo, &path)?;
+            (format!("added: {entry}"), EXIT_OK)
+        }
         cli::Command::Decrypt { force, path } => {
             let path = path.as_deref();
             let results = decrypt::decrypt(&repo, force, path)?;
@@ -200,16 +218,7 @@ fn run() -> Result<(String, i32), error::Error> {
         cli::Command::Init => (init::init(&repo)?, EXIT_OK),
         cli::Command::Status => {
             let report = status::status(&repo)?;
-            let errors = error_messages(&report.entries);
-            let status_output = format_status_report(&report);
-            let mut lines = vec![status_output];
-            for msg in &errors {
-                lines.push(format!("\x1b[31merror: {msg}\x1b[0m"));
-            }
-            let failed = has_failure(&report.entries);
-            let code = i32::from(failed);
-            let output = lines.join("\n");
-            (output, code)
+            status_output(&report)
         }
     };
 

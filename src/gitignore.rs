@@ -3,30 +3,33 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process;
 
-fn read_lines(path: &Path) -> Result<Vec<String>, std::io::Error> {
-    if !path.exists() {
-        let empty = Vec::new();
-        return Ok(empty);
+fn read_content(path: &Path) -> Result<String, std::io::Error> {
+    match fs::read_to_string(path) {
+        Ok(content) => Ok(content),
+        Err(source) => {
+            if source.kind() == std::io::ErrorKind::NotFound {
+                let empty = String::new();
+                Ok(empty)
+            } else {
+                Err(source)
+            }
+        }
     }
-    let content = fs::read_to_string(path)?;
-    let lines = content.lines().map(String::from).collect();
-    Ok(lines)
-}
-
-fn contains_entry(lines: &[String], entry: &str) -> bool {
-    lines.iter().any(|line| line == entry)
 }
 
 pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io::Error> {
     let entry = entry.trim_start_matches("./");
-    let lines = read_lines(gitignore)?;
-    if contains_entry(&lines, entry) {
+    let content = read_content(gitignore)?;
+    if content.lines().any(|line| line == entry) {
         return Ok(false);
     }
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(gitignore)?;
+    if !content.is_empty() && !content.ends_with('\n') {
+        writeln!(file)?;
+    }
     writeln!(file, "{entry}")?;
     Ok(true)
 }
@@ -78,6 +81,16 @@ mod tests {
         let path = file.path();
         let added = ensure_gitignored(path, "secrets.txt").expect("ensure_gitignored");
         assert!(!added);
+    }
+
+    #[test]
+    fn ensure_separates_unterminated_ignore_rules() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let gitignore = dir.path().join(".gitignore");
+        fs::write(&gitignore, "existing.txt").expect("write unterminated rule");
+        ensure_gitignored(&gitignore, "new.txt").expect("ensure ignore");
+        let content = fs::read_to_string(gitignore).expect("read ignore");
+        assert_eq!(content, "existing.txt\nnew.txt\n");
     }
 
     #[test]

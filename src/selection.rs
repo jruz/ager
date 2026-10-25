@@ -3,6 +3,9 @@ use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("{0}: already added; use ager encrypt to save changes")]
+    AlreadyMonitored(PathBuf),
+
     #[error("{0}: multiple ager.yaml entries resolve to this path")]
     Ambiguous(PathBuf),
 
@@ -11,6 +14,9 @@ pub enum Error {
         path: PathBuf,
         source: std::io::Error,
     },
+
+    #[error("{0}: filename must be valid UTF-8")]
+    NonUnicode(PathBuf),
 
     #[error("{0}: not monitored in ager.yaml")]
     NotMonitored(PathBuf),
@@ -166,6 +172,39 @@ fn select_entry<'entries>(
     Ok(entry)
 }
 
+pub fn unmonitored(root: &Path, entries: &[String], path: &Path) -> Result<String, Error> {
+    let cwd = current_directory()?;
+    let relative = relative_path(root, &cwd, path)?;
+    let selected = validate_path(root, &relative)?;
+    let matches = matching_entries(root, entries, &selected, false)?;
+    if !matches.is_empty() {
+        let error = Error::AlreadyMonitored(selected);
+        return Err(error);
+    }
+    let Some(entry) = selected.to_str() else {
+        let error = Error::NonUnicode(selected);
+        return Err(error);
+    };
+    let encrypted = format!("{entry}.age");
+    let encrypted = Path::new(&encrypted);
+    validate_path(root, encrypted)?;
+    let entry = entry.to_string();
+    Ok(entry)
+}
+
+fn current_directory() -> Result<PathBuf, Error> {
+    match std::env::current_dir() {
+        Ok(cwd) => Ok(cwd),
+        Err(source) => {
+            let error = Error::Io {
+                path: PathBuf::from("."),
+                source,
+            };
+            Err(error)
+        }
+    }
+}
+
 pub fn select<'entries>(
     root: &Path,
     entries: &'entries [String],
@@ -176,15 +215,7 @@ pub fn select<'entries>(
         let all = entries.iter().map(String::as_str).collect();
         return Ok(all);
     };
-    let cwd = match std::env::current_dir() {
-        Ok(cwd) => cwd,
-        Err(source) => {
-            return Err(Error::Io {
-                path: PathBuf::from("."),
-                source,
-            });
-        }
-    };
+    let cwd = current_directory()?;
     let entry = select_entry(root, &cwd, entries, path, ciphertext_alias)?;
     Ok(vec![entry])
 }

@@ -16,12 +16,10 @@ cargo install --path .
 # initialize ager in a git repo
 ager init
 
-# add entries to ager.yaml
-# entries:
-#   - .env
-#   - secrets/api-key.txt
+# register and encrypt a file
+ager add secrets/api-key.txt
 
-# encrypt all entries
+# encrypt changes to monitored files
 ager encrypt
 
 # decrypt .age files back to plaintext
@@ -36,6 +34,7 @@ ager status
 | Command | Description |
 |---------|-------------|
 | `ager init` | Initialize ager in the current git repo |
+| `ager add PATH` | Register, encrypt, and gitignore one plaintext file |
 | `ager encrypt [PATH]` | Encrypt all configured files or one monitored plaintext path |
 | `ager decrypt [PATH]` | Decrypt all configured files or one monitored plaintext path or `.age` alias |
 | `ager status` | Show encryption status of all entries |

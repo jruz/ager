@@ -1,5 +1,10 @@
 #[derive(clap::Subcommand)]
 pub enum Command {
+    #[command(about = "Add a file to ager and encrypt it")]
+    Add {
+        #[arg(help = "File to add, relative to the current directory")]
+        path: std::path::PathBuf,
+    },
     #[command(about = "Decrypt .age files back to plaintext")]
     Decrypt {
         #[arg(help = "Monitored plaintext path or .age alias, relative to the current directory")]

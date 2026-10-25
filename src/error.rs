@@ -1,3 +1,4 @@
+use crate::add;
 use crate::decrypt;
 use crate::encrypt;
 use crate::init;
@@ -6,6 +7,9 @@ use crate::status;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    Add(#[from] add::Error),
+
     #[error(transparent)]
     Decrypt(#[from] decrypt::Error),
 

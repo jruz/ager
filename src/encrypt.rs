@@ -55,12 +55,11 @@ fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
     })
 }
 
-fn encrypt_file(
-    plain_path: &Path,
+pub fn encrypt_bytes(
+    plaintext: &[u8],
     encrypted_path: &Path,
     recipients: &[age::x25519::Recipient],
-) -> Result<(), Error> {
-    let plaintext = read_file(plain_path)?;
+) -> Result<Vec<u8>, Error> {
     let mapped = recipients.iter().map(as_recipient);
     let encryptor = age::Encryptor::with_recipients(mapped)?;
     let mut buf = Vec::new();
@@ -70,7 +69,7 @@ fn encrypt_file(
             path: encrypted_path.display().to_string(),
             source,
         })?;
-    writer.write_all(&plaintext).map_err(|source| Error::Io {
+    writer.write_all(plaintext).map_err(|source| Error::Io {
         path: encrypted_path.display().to_string(),
         source,
     })?;
@@ -78,6 +77,16 @@ fn encrypt_file(
         path: encrypted_path.display().to_string(),
         source,
     })?;
+    Ok(buf)
+}
+
+fn encrypt_file(
+    plain_path: &Path,
+    encrypted_path: &Path,
+    recipients: &[age::x25519::Recipient],
+) -> Result<(), Error> {
+    let plaintext = read_file(plain_path)?;
+    let buf = encrypt_bytes(&plaintext, encrypted_path, recipients)?;
     fs::write(encrypted_path, &buf).map_err(|source| Error::Io {
         path: encrypted_path.display().to_string(),
         source,
