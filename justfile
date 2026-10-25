@@ -155,6 +155,7 @@ release-bump VERSION:
     nu scripts/release-bump.nu {{ VERSION }}
 
 release-delete TAG:
+    git tag --delete {{ TAG }}
     sandbox bun scripts/release-delete.ts {{ TAG }}
 
 # ──────────────── SANDBOX

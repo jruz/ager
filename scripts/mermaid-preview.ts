@@ -1,5 +1,5 @@
 import { Glob } from "bun";
-import { log } from "./log.ts";
+import { log } from "./lib/log.ts";
 
 const root = process.cwd();
 
