@@ -560,7 +560,7 @@ fn manually_configured_age_entries_fail_before_operational_processing() {
             if operation != "status" {
                 command.arg("secret.txt");
             }
-            let expected = predicates::str::contains("plaintext entries ending in .age");
+            let expected = predicates::str::contains("files ending in .age cannot be added");
             command
                 .assert()
                 .code(EXIT_ERROR)
@@ -870,7 +870,7 @@ fn add_rejects_source_ciphertext_and_parent_symlinks_before_writes() {
         };
         let names = tracked_files();
         let before = snapshot(&fixture, &names);
-        let guidance = predicates::str::contains("symlinks");
+        let guidance = predicates::str::contains("symbolic links");
         ager(&fixture)
             .args(["add", selector])
             .assert()
@@ -980,6 +980,32 @@ fn add_preflight_errors_and_help() {
         .args(["add", "--force", "secret.txt"])
         .assert()
         .code(EXIT_USAGE);
+}
+
+#[test]
+fn command_help_uses_plain_language_and_explains_overwrites() {
+    let fixture = fixture(&[]);
+    let cases = [
+        ("add", "File to add, relative to the current directory"),
+        (
+            "encrypt",
+            "Overwrite the .age file if both copies changed or no previous state is recorded",
+        ),
+        (
+            "decrypt",
+            "Overwrite the local file, discarding local changes",
+        ),
+        ("init", "Set up ager in this Git repository"),
+        ("status", "Show file encryption status"),
+    ];
+    for (command, expected) in cases {
+        let description = predicates::str::contains(expected);
+        ager(&fixture)
+            .args([command, "--help"])
+            .assert()
+            .code(EXIT_OK)
+            .stdout(description);
+    }
 }
 
 #[test]

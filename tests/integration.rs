@@ -335,7 +335,7 @@ fn encrypt_skips_missing_plaintext() {
     let identity = write_identity(dir_path);
     write_manifest(dir_path, &["missing.txt"]);
 
-    let pred = contains("error: missing.txt not found, remove from ager.yaml");
+    let pred = contains("error: missing.txt: local file not found; restore it before encrypting");
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("encrypt")
         .current_dir(dir_path)
@@ -352,7 +352,9 @@ fn decrypt_skips_missing_encrypted() {
     let identity = write_identity(dir_path);
     write_manifest(dir_path, &["missing.txt"]);
 
-    let pred = contains("error: missing.txt not encrypted, run ager encrypt");
+    let pred = contains(
+        "error: missing.txt: encrypted file not found; restore its .age copy, or encrypt the local file if it exists",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("decrypt")
         .current_dir(dir_path)
@@ -476,7 +478,7 @@ fn status_no_lock_entry() {
     fs::write(&secret_age_path, "age data").expect("write");
     fs::write(&gitignore_path, "secret.txt\n").expect("write");
 
-    let pred = contains("no lock entry");
+    let pred = contains("no saved state");
     let mut cmd = ager();
     cmd.arg("status")
         .current_dir(dir_path)
@@ -566,7 +568,9 @@ fn status_tracked_file_shows_error() {
         .assert()
         .success();
 
-    let pred = contains("error: secret.txt: tracked by git");
+    let pred = contains(
+        "error: secret.txt: already tracked by Git; .gitignore does not protect tracked files",
+    );
     let mut cmd = ager();
     cmd.arg("status")
         .current_dir(dir_path)
@@ -965,7 +969,9 @@ fn encrypt_errors_when_age_exists_but_no_lock_entry() {
     fs::write(&secret_path, "data").expect("write");
     fs::write(&secret_age_path, "fake age data").expect("write");
 
-    let pred = contains("error: secret.txt no lock entry, run ager decrypt");
+    let pred = contains(
+        "error: secret.txt: no saved state; encrypt with --force to replace the .age file, or decrypt with --force to replace the local file",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("encrypt")
         .current_dir(dir_path)
@@ -993,7 +999,8 @@ fn encrypt_errors_when_age_changed_externally() {
 
     fs::write(&secret_age_path, "tampered age data").expect("write");
 
-    let pred = contains("error: secret.txt.age changed externally, run ager decrypt");
+    let pred =
+        contains("error: secret.txt: encrypted file changed; decrypt it before encrypting again");
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("encrypt")
         .current_dir(dir_path)
@@ -1022,7 +1029,9 @@ fn encrypt_force_resolves_both_changed() {
     fs::write(&secret_path, "modified plain").expect("write");
     fs::write(&secret_age_path, "tampered age").expect("write");
 
-    let pred = contains("error: secret.txt both changed, use --force");
+    let pred = contains(
+        "error: secret.txt: both files changed; encrypt with --force to replace the .age file, or decrypt with --force to replace the local file",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("encrypt")
         .current_dir(dir_path)
@@ -1059,7 +1068,9 @@ fn decrypt_errors_when_no_lock_entry() {
 
     fs::remove_file(&lockfile_path).expect("remove lockfile");
 
-    let pred = contains("error: secret.txt no lock entry, run ager encrypt");
+    let pred = contains(
+        "error: secret.txt: no saved state; encrypt with --force to replace the .age file, or decrypt with --force to replace the local file",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("decrypt")
         .current_dir(dir_path)
@@ -1111,7 +1122,9 @@ fn decrypt_errors_when_plain_changed() {
 
     fs::write(&secret_path, "modified locally").expect("write");
 
-    let pred = contains("error: secret.txt plain changed, run ager encrypt");
+    let pred = contains(
+        "error: secret.txt: local file changed; encrypt it to keep your edits, or decrypt with --force to discard them",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("decrypt")
         .current_dir(dir_path)
@@ -1180,7 +1193,9 @@ fn decrypt_force_resolves_both_changed() {
     fs::write(&secret_age_path, &old_age).expect("restore old age");
     fs::write(&secret_path, "version3").expect("write");
 
-    let pred = contains("error: secret.txt both changed, use --force");
+    let pred = contains(
+        "error: secret.txt: both files changed; encrypt with --force to replace the .age file, or decrypt with --force to replace the local file",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("decrypt")
         .current_dir(dir_path)
@@ -1381,7 +1396,9 @@ fn encrypt_force_resolves_no_lock_entry() {
 
     fs::remove_file(&lockfile_path).expect("remove lockfile");
 
-    let pred = contains("error: secret.txt no lock entry, run ager decrypt");
+    let pred = contains(
+        "error: secret.txt: no saved state; encrypt with --force to replace the .age file, or decrypt with --force to replace the local file",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("encrypt")
         .current_dir(dir_path)
@@ -1418,7 +1435,9 @@ fn decrypt_force_resolves_no_lock_entry() {
 
     fs::remove_file(&lockfile_path).expect("remove lockfile");
 
-    let pred = contains("error: secret.txt no lock entry, run ager encrypt");
+    let pred = contains(
+        "error: secret.txt: no saved state; encrypt with --force to replace the .age file, or decrypt with --force to replace the local file",
+    );
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("decrypt")
         .current_dir(dir_path)

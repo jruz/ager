@@ -5,34 +5,31 @@ pub enum Command {
         #[arg(help = "File to add, relative to the current directory")]
         path: std::path::PathBuf,
     },
-    #[command(about = "Decrypt .age files back to plaintext")]
+    #[command(about = "Decrypt all added files, or one selected file")]
     Decrypt {
-        #[arg(help = "Monitored plaintext path or .age alias, relative to the current directory")]
+        #[arg(help = "File to restore, or its .age file, relative to the current directory")]
         path: Option<std::path::PathBuf>,
-        #[arg(
-            long,
-            help = "Overwrite local changes when both plain and .age have changed"
-        )]
+        #[arg(long, help = "Overwrite the local file, discarding local changes")]
         force: bool,
     },
-    #[command(about = "Encrypt plaintext files listed in ager.yaml")]
+    #[command(about = "Encrypt all added files, or one selected file")]
     Encrypt {
-        #[arg(help = "Monitored plaintext path, relative to the current directory")]
+        #[arg(help = "File to encrypt, relative to the current directory (must already be added)")]
         path: Option<std::path::PathBuf>,
         #[arg(
             long,
-            help = "Overwrite .age file when both plain and .age have changed"
+            help = "Overwrite the .age file if both copies changed or no previous state is recorded"
         )]
         force: bool,
     },
-    #[command(about = "Initialize ager in the current git repo")]
+    #[command(about = "Set up ager in this Git repository")]
     Init,
-    #[command(about = "Show encryption status of all entries")]
+    #[command(about = "Show file encryption status")]
     Status,
 }
 
 #[derive(clap::Parser)]
-#[command(about = "Manage age-encrypted files in a git repo", version = crate::version::clap_version())]
+#[command(about = "Manage age-encrypted files in a Git repository", version = crate::version::clap_version())]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,

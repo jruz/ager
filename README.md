@@ -54,8 +54,8 @@ ager decrypt secrets/api-key.txt.age
 
 ### Flags
 
-- `ager encrypt --force` — overwrite `.age` file when both plain and `.age` have changed
-- `ager decrypt --force` — overwrite plaintext when both plain and `.age` have changed
+- `ager encrypt --force` — overwrite the `.age` file if both copies changed or no saved state exists
+- `ager decrypt --force` — overwrite the local file, discarding local changes
 
 ## How it works
 

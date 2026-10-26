@@ -14,7 +14,7 @@ pub struct Config {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{0}: plaintext entries ending in .age cannot be monitored")]
+    #[error("{0}: files ending in .age cannot be added; choose the original file instead")]
     EncryptedEntry(String),
 
     #[error("{path}: {source}")]

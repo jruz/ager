@@ -6,7 +6,7 @@ pub enum Error {
     #[error("{0}: already added; use ager encrypt to save changes")]
     AlreadyMonitored(PathBuf),
 
-    #[error("{0}: multiple ager.yaml entries resolve to this path")]
+    #[error("{0}: listed more than once in ager.yaml; remove the duplicate")]
     Ambiguous(PathBuf),
 
     #[error("{path}: {source}")]
@@ -18,19 +18,19 @@ pub enum Error {
     #[error("{0}: filename must be valid UTF-8")]
     NonUnicode(PathBuf),
 
-    #[error("{0}: not monitored in ager.yaml")]
+    #[error("{0}: not added to ager; check the path or add the original file with ager add")]
     NotMonitored(PathBuf),
 
-    #[error("{0}: path must remain inside the repository")]
+    #[error("{0}: file must be inside this Git repository")]
     OutsideRepository(PathBuf),
 
-    #[error("{path}: path must remain inside the repository: {source}")]
+    #[error("{path}: file must be inside this Git repository ({source})")]
     RootMismatch {
         path: PathBuf,
         source: std::path::StripPrefixError,
     },
 
-    #[error("{0}: symlinks are not supported")]
+    #[error("{0}: symbolic links are not supported")]
     Symlink(PathBuf),
 }
 
@@ -299,7 +299,7 @@ mod tests {
             let error =
                 select_entry(&root, &root, &entries, path, false).expect_err("outside repository");
             let message = error.to_string();
-            assert!(message.contains("path must remain inside the repository"));
+            assert!(message.contains("file must be inside this Git repository"));
         }
     }
 
