@@ -10,6 +10,11 @@ use crate::libs::gitignore;
 use crate::libs::identity;
 use crate::libs::lockfile;
 
+pub struct Report {
+    pub entry: String,
+    pub legacy_keys: bool,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}: encrypted file already exists; move it aside before adding the original file")]
@@ -123,7 +128,7 @@ fn persist(
     Ok(())
 }
 
-pub fn add(repo: &repo::Repo, path: &Path) -> Result<String, Error> {
+pub fn add(repo: &repo::Repo, path: &Path) -> Result<Report, Error> {
     require_manifest(&repo.manifest)?;
     let mut cfg = config::read_operational(&repo.manifest)?;
     let entry = selection::unmonitored(&repo.root, &cfg.entries, path)?;
@@ -146,9 +151,8 @@ pub fn add(repo: &repo::Repo, path: &Path) -> Result<String, Error> {
     let configured_identity = cfg.identity.as_deref();
     let identity_path = repo::resolve_identity(configured_identity)?;
     let identities = identity::load_identities(&identity_path)?;
-    let recipients: Vec<age::x25519::Recipient> =
-        identities.iter().map(identity::recipient).collect();
-    let ciphertext = encrypt::bytes(&plaintext, &encrypted_path, &recipients)?;
+    let recipients = identity::recipients(&identities)?;
+    let ciphertext = encrypt::bytes(&plaintext, &encrypted_path, &recipients.keys)?;
     let hashes = lockfile::EntryHashes {
         age_hash: lockfile::compute_hash(&ciphertext),
         plain_hash: lockfile::compute_hash(&plaintext),
@@ -159,5 +163,8 @@ pub fn add(repo: &repo::Repo, path: &Path) -> Result<String, Error> {
         let source = Box::new(source);
         return Err(Error::Partial { source });
     }
-    Ok(entry)
+    Ok(Report {
+        entry,
+        legacy_keys: recipients.legacy,
+    })
 }

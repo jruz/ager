@@ -59,7 +59,7 @@ fn fixture(entries: &[&str]) -> Fixture {
         "initialize disposable git repository"
     );
     let identity = root.join("identity.txt");
-    let generated = age::x25519::Identity::generate();
+    let generated = age::pq::Identity::generate();
     let secret = generated.to_string();
     let secret = secret.expose_secret();
     fs::write(&identity, secret).expect("write generated identity");
@@ -284,7 +284,7 @@ fn assert_successful_result(fixture: &Fixture, operation: &str, state: State) {
     );
 }
 
-fn assert_matrix_case(operation: &str, state: State, force: bool) {
+fn assert_matrix_case(operation: &str, state: State, force: bool, reencrypt: bool) {
     let fixture = encrypted_fixture();
     apply_state(&fixture, operation, state);
     write(&fixture, "other.txt", b"unrelated local edits");
@@ -305,13 +305,16 @@ fn assert_matrix_case(operation: &str, state: State, force: bool) {
     if force {
         command.arg("--force");
     }
+    if reencrypt {
+        command.arg("--reencrypt");
+    }
     let assertion = command.assert();
     let output = String::from_utf8_lossy(&assertion.get_output().stdout);
     assert!(
         !output.contains("other.txt"),
         "only selected entry is reported"
     );
-    if matches!(state, State::Unchanged) {
+    if matches!(state, State::Unchanged) && !reencrypt {
         assert_eq!(
             output.trim(),
             "unchanged: secret.txt",
@@ -353,7 +356,7 @@ fn assert_matrix_case(operation: &str, state: State, force: bool) {
             "plaintext preserved"
         );
     }
-    if operation == "decrypt" || !success || matches!(state, State::Unchanged) {
+    if operation == "decrypt" || !success || matches!(state, State::Unchanged) && !reencrypt {
         assert_eq!(
             snapshot(&fixture, &["secret.txt.age"]),
             ciphertext,
@@ -380,7 +383,10 @@ fn selected_operations_preserve_force_matrix_and_unrelated_conflicts() {
     for operation in ["encrypt", "decrypt"] {
         for state in states {
             for force in [false, true] {
-                assert_matrix_case(operation, state, force);
+                assert_matrix_case(operation, state, force, false);
+                if operation == "encrypt" {
+                    assert_matrix_case(operation, state, force, true);
+                }
             }
         }
     }

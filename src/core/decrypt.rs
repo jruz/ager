@@ -44,10 +44,6 @@ pub enum Error {
     Selection(#[from] selection::Error),
 }
 
-fn as_identity(identity: &age::x25519::Identity) -> &dyn age::Identity {
-    identity
-}
-
 fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
     fs::read(path).map_err(|source| Error::Io {
         path: path.display().to_string(),
@@ -58,11 +54,11 @@ fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
 fn decrypt_file(
     encrypted_path: &Path,
     plain_path: &Path,
-    identities: &[age::x25519::Identity],
+    identities: &[identity::Identity],
 ) -> Result<(), Error> {
     let encrypted = read_file(encrypted_path)?;
     let decryptor = age::Decryptor::new(&*encrypted)?;
-    let identity_refs = identities.iter().map(as_identity);
+    let identity_refs = identities.iter().map(identity::as_identity);
     let mut reader = decryptor.decrypt(identity_refs)?;
     let mut decrypted = Vec::new();
     reader
@@ -82,7 +78,7 @@ fn decrypt_and_update_lock(
     entry: &str,
     encrypted_path: &Path,
     plain_path: &Path,
-    identities: &[age::x25519::Identity],
+    identities: &[identity::Identity],
     lock: &mut lockfile::Lockfile,
 ) -> Result<EntryResult, Error> {
     decrypt_file(encrypted_path, plain_path, identities)?;
@@ -106,7 +102,7 @@ fn decrypt_and_update_lock(
 fn process_entry(
     entry: &str,
     repo: &Repo,
-    identities: &[age::x25519::Identity],
+    identities: &[identity::Identity],
     lock: &mut lockfile::Lockfile,
     force: bool,
 ) -> Result<EntryResult, Error> {

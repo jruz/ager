@@ -2,6 +2,16 @@ use std::io;
 use std::io::BufRead as _;
 use std::path::Path;
 
+pub enum Identity {
+    Legacy(age::x25519::Identity),
+    PostQuantum(age::pq::Identity),
+}
+
+pub struct Recipients {
+    pub keys: Vec<age::pq::Recipient>,
+    pub legacy: bool,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{path}: {source}")]
@@ -10,11 +20,41 @@ pub enum Error {
         source: std::io::Error,
     },
 
-    #[error("{0}")]
+    #[error(
+        "no post-quantum identity found; generate a key with age-keygen -pq -o NEW_KEY_FILE and configure its path in ager.yaml; keep legacy keys for decryption"
+    )]
+    NoPostQuantumIdentity,
+
+    #[error(
+        "invalid age identity: {0}; use an AGE-SECRET-KEY-PQ-1 key for encryption or an AGE-SECRET-KEY-1 key for legacy decryption"
+    )]
     Parse(&'static str),
 }
 
-pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, Error> {
+fn parse(line: &str) -> Result<Identity, Error> {
+    let parsed = if line.starts_with("AGE-SECRET-KEY-PQ-1") {
+        let identity = match line.parse::<age::pq::Identity>() {
+            Ok(identity) => identity,
+            Err(source) => {
+                let error = Error::Parse(source);
+                return Err(error);
+            }
+        };
+        Identity::PostQuantum(identity)
+    } else {
+        let identity = match line.parse::<age::x25519::Identity>() {
+            Ok(identity) => identity,
+            Err(source) => {
+                let error = Error::Parse(source);
+                return Err(error);
+            }
+        };
+        Identity::Legacy(identity)
+    };
+    Ok(parsed)
+}
+
+pub fn load_identities(path: &Path) -> Result<Vec<Identity>, Error> {
     let file = std::fs::File::open(path).map_err(|source| Error::Io {
         path: path.display().to_string(),
         source,
@@ -39,14 +79,38 @@ pub fn load_identities(path: &Path) -> Result<Vec<age::x25519::Identity>, Error>
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 return None;
             }
-            let parsed = trimmed
-                .parse::<age::x25519::Identity>()
-                .map_err(Error::Parse);
+            let parsed = parse(trimmed);
             Some(parsed)
         })
         .collect()
 }
 
-pub fn recipient(identity: &age::x25519::Identity) -> age::x25519::Recipient {
-    identity.to_public()
+pub fn recipients(identities: &[Identity]) -> Result<Recipients, Error> {
+    let recipients: Vec<_> = identities
+        .iter()
+        .filter_map(|identity| match identity {
+            Identity::PostQuantum(identity) => {
+                let recipient = identity.to_public();
+                Some(recipient)
+            }
+            Identity::Legacy(_) => None,
+        })
+        .collect();
+    if recipients.is_empty() {
+        return Err(Error::NoPostQuantumIdentity);
+    }
+    let legacy = identities
+        .iter()
+        .any(|identity| matches!(identity, Identity::Legacy(_)));
+    Ok(Recipients {
+        keys: recipients,
+        legacy,
+    })
+}
+
+pub fn as_identity(identity: &Identity) -> &dyn age::Identity {
+    match identity {
+        Identity::Legacy(identity) => identity,
+        Identity::PostQuantum(identity) => identity,
+    }
 }

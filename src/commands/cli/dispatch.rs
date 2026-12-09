@@ -150,13 +150,61 @@ fn hook_status_output(repo: &repo::Repo) -> Result<(String, i32), error::Error> 
     Ok((format!("{notice}\n{output}"), code))
 }
 
+fn encryption_output(results: &[encrypt::EntryResult], reencrypt: bool) -> (Vec<String>, i32) {
+    let has_errors = results.iter().any(|result| {
+        matches!(
+            result,
+            encrypt::EntryResult::PlainNotFound(_)
+                | encrypt::EntryResult::NoLockEntry(_)
+                | encrypt::EntryResult::AgeChangedExternally(_)
+                | encrypt::EntryResult::BothChanged(_)
+        )
+    });
+    let lines: Vec<String> = results
+        .iter()
+        .map(|result| match result {
+            encrypt::EntryResult::Encrypted(entry) if reencrypt => {
+                format!("reencrypted: {entry}.age (plaintext kept: {entry})")
+            }
+            encrypt::EntryResult::Encrypted(entry) => format!("encrypted: {entry}"),
+            encrypt::EntryResult::Unchanged(entry) => format!("unchanged: {entry}"),
+            encrypt::EntryResult::PlainNotFound(entry) => {
+                format!("error: {entry}: local file not found; restore it before encrypting")
+            }
+            encrypt::EntryResult::NoLockEntry(entry) => {
+                format!("error: {entry}: no saved state; {OVERWRITE_CHOICES}")
+            }
+            encrypt::EntryResult::AgeChangedExternally(entry) => {
+                format!(
+                    "error: {entry}: encrypted file changed; decrypt it before encrypting again"
+                )
+            }
+            encrypt::EntryResult::BothChanged(entry) => {
+                format!("error: {entry}: both files changed; {OVERWRITE_CHOICES}")
+            }
+        })
+        .collect();
+
+    let code = i32::from(has_errors);
+    (lines, code)
+}
+
+fn legacy_warnings(legacy_keys: bool) -> Vec<String> {
+    if !legacy_keys {
+        return Vec::new();
+    }
+    vec!["legacy age keys are decrypt-only; encrypting only to post-quantum keys".to_string()]
+}
+
 pub fn run(cli: arguments::Cli) -> Result<output::Output, error::Error> {
     let repo = repo::discover()?;
 
+    let mut warnings = Vec::new();
     let (msg, code) = match cli.command {
         arguments::Command::Add { path } => {
-            let entry = add::add(&repo, &path)?;
-            (format!("added: {entry}"), EXIT_OK)
+            let report = add::add(&repo, &path)?;
+            warnings = legacy_warnings(report.legacy_keys);
+            (format!("added: {}", report.entry), EXIT_OK)
         }
         arguments::Command::Decrypt { force, path } => {
             let path = path.as_deref();
@@ -193,42 +241,19 @@ pub fn run(cli: arguments::Cli) -> Result<output::Output, error::Error> {
             let code = i32::from(has_errors);
             (msg, code)
         }
-        arguments::Command::Encrypt { force, path } => {
+        arguments::Command::Encrypt {
+            force,
+            path,
+            reencrypt,
+        } => {
             let path = path.as_deref();
-            let results = encrypt::encrypt(&repo, force, path)?;
-            let has_errors = results.iter().any(|result| {
-                matches!(
-                    result,
-                    encrypt::EntryResult::PlainNotFound(_)
-                        | encrypt::EntryResult::NoLockEntry(_)
-                        | encrypt::EntryResult::AgeChangedExternally(_)
-                        | encrypt::EntryResult::BothChanged(_)
-                )
-            });
-            let mut lines: Vec<String> = results
-                .iter()
-                .map(|result| match result {
-                    encrypt::EntryResult::Encrypted(entry) => format!("encrypted: {entry}"),
-                    encrypt::EntryResult::Unchanged(entry) => format!("unchanged: {entry}"),
-                    encrypt::EntryResult::PlainNotFound(entry) => {
-                        format!("error: {entry}: local file not found; restore it before encrypting")
-                    }
-                    encrypt::EntryResult::NoLockEntry(entry) => {
-                        format!("error: {entry}: no saved state; {OVERWRITE_CHOICES}")
-                    }
-                    encrypt::EntryResult::AgeChangedExternally(entry) => {
-                        format!("error: {entry}: encrypted file changed; decrypt it before encrypting again")
-                    }
-                    encrypt::EntryResult::BothChanged(entry) => {
-                        format!("error: {entry}: both files changed; {OVERWRITE_CHOICES}")
-                    }
-                })
-                .collect();
+            let report = encrypt::encrypt(&repo, force, reencrypt, path)?;
+            warnings = legacy_warnings(report.legacy_keys);
+            let results = report.results;
+            let (mut lines, code) = encryption_output(&results, reencrypt);
 
             let ignored = encrypt::protect_files(&repo, &results)?;
             lines.extend(ignored);
-
-            let code = i32::from(has_errors);
             (lines.join("\n"), code)
         }
         arguments::Command::Init => (init::init(&repo)?, EXIT_OK),
@@ -251,6 +276,7 @@ pub fn run(cli: arguments::Cli) -> Result<output::Output, error::Error> {
     let output = output::Output {
         success: code == EXIT_OK,
         text,
+        warnings,
     };
     Ok(output)
 }

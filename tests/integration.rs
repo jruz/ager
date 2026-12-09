@@ -38,7 +38,7 @@ fn git_init(dir: &std::path::Path) {
 }
 
 fn write_identity(dir: &std::path::Path) -> std::path::PathBuf {
-    let identity = age::x25519::Identity::generate();
+    let identity = age::pq::Identity::generate();
     let secret = identity.to_string();
     let line = format!("{}\n", secret.expose_secret());
     let config_dir = dir.join(".config");
@@ -236,7 +236,7 @@ fn init_writes_tilde_identity_to_config() {
     git_init(dir_path);
     let sops_dir = dir_path.join(".config/sops/age");
     fs::create_dir_all(&sops_dir).expect("mkdir");
-    let identity = age::x25519::Identity::generate();
+    let identity = age::pq::Identity::generate();
     let secret = identity.to_string();
     let line = format!("{}\n", secret.expose_secret());
     let keys_path = sops_dir.join("keys.txt");
@@ -265,7 +265,7 @@ fn init_discovers_identity_from_default_sops_path() {
     git_init(dir_path);
     let sops_dir = dir_path.join(".config/sops/age");
     fs::create_dir_all(&sops_dir).expect("mkdir");
-    let identity = age::x25519::Identity::generate();
+    let identity = age::pq::Identity::generate();
     let secret = identity.to_string();
     let line = format!("{}\n", secret.expose_secret());
     let keys_path = sops_dir.join("keys.txt");
@@ -291,7 +291,7 @@ fn init_discovers_identity_from_xdg_config() {
     git_init(dir_path);
     let xdg_dir = dir_path.join("custom-config/sops/age");
     fs::create_dir_all(&xdg_dir).expect("mkdir");
-    let identity = age::x25519::Identity::generate();
+    let identity = age::pq::Identity::generate();
     let secret = identity.to_string();
     let line = format!("{}\n", secret.expose_secret());
     let keys_path = xdg_dir.join("keys.txt");

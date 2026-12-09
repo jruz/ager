@@ -18,6 +18,11 @@ pub enum EntryResult {
     Unchanged(String),
 }
 
+pub struct Report {
+    pub legacy_keys: bool,
+    pub results: Vec<EntryResult>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -68,7 +73,7 @@ pub fn protect_files(repo: &Repo, results: &[EntryResult]) -> Result<Vec<String>
     Ok(messages)
 }
 
-fn as_recipient(recipient: &age::x25519::Recipient) -> &dyn age::Recipient {
+fn as_recipient(recipient: &age::pq::Recipient) -> &dyn age::Recipient {
     recipient
 }
 
@@ -82,7 +87,7 @@ fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
 pub fn bytes(
     plaintext: &[u8],
     encrypted_path: &Path,
-    recipients: &[age::x25519::Recipient],
+    recipients: &[age::pq::Recipient],
 ) -> Result<Vec<u8>, Error> {
     let mapped = recipients.iter().map(as_recipient);
     let encryptor = age::Encryptor::with_recipients(mapped)?;
@@ -107,7 +112,7 @@ pub fn bytes(
 fn encrypt_file(
     plain_path: &Path,
     encrypted_path: &Path,
-    recipients: &[age::x25519::Recipient],
+    recipients: &[age::pq::Recipient],
 ) -> Result<(), Error> {
     let plaintext = read_file(plain_path)?;
     let buf = bytes(&plaintext, encrypted_path, recipients)?;
@@ -122,7 +127,7 @@ fn encrypt_and_update_lock(
     entry: &str,
     plain_path: &Path,
     encrypted_path: &Path,
-    recipients: &[age::x25519::Recipient],
+    recipients: &[age::pq::Recipient],
     lock: &mut lockfile::Lockfile,
 ) -> Result<EntryResult, Error> {
     encrypt_file(plain_path, encrypted_path, recipients)?;
@@ -146,9 +151,10 @@ fn encrypt_and_update_lock(
 fn process_entry(
     entry: &str,
     repo: &Repo,
-    recipients: &[age::x25519::Recipient],
+    recipients: &[age::pq::Recipient],
     lock: &mut lockfile::Lockfile,
     force: bool,
+    reencrypt: bool,
 ) -> Result<EntryResult, Error> {
     let plain_path = repo.root.join(entry);
     if !plain_path.exists() {
@@ -182,6 +188,9 @@ fn process_entry(
     let age_changed = current_age_hash != lock_entry.age_hash;
 
     match (plain_changed, age_changed) {
+        (false, false) if reencrypt => {
+            encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock)
+        }
         (false, false) => {
             let name = entry.to_string();
             let result = EntryResult::Unchanged(name);
@@ -206,22 +215,29 @@ fn process_entry(
     }
 }
 
-pub fn encrypt(repo: &Repo, force: bool, path: Option<&Path>) -> Result<Vec<EntryResult>, Error> {
+pub fn encrypt(
+    repo: &Repo,
+    force: bool,
+    reencrypt: bool,
+    path: Option<&Path>,
+) -> Result<Report, Error> {
     let cfg = config::read_operational(&repo.manifest)?;
     let entries = selection::select(&repo.root, &cfg.entries, path, false)?;
     let identity_opt = cfg.identity.as_deref();
     let identity_path = crate::core::repo::resolve_identity(identity_opt)?;
     let identities = identity::load_identities(&identity_path)?;
-    let recipients: Vec<age::x25519::Recipient> =
-        identities.iter().map(identity::recipient).collect();
+    let recipients = identity::recipients(&identities)?;
     let mut lock = lockfile::read(&repo.lockfile)?;
     let mut results = Vec::new();
 
     for entry in entries {
-        let result = process_entry(entry, repo, &recipients, &mut lock, force)?;
+        let result = process_entry(entry, repo, &recipients.keys, &mut lock, force, reencrypt)?;
         results.push(result);
     }
 
     lockfile::write(&repo.lockfile, &lock)?;
-    Ok(results)
+    Ok(Report {
+        results,
+        legacy_keys: recipients.legacy,
+    })
 }

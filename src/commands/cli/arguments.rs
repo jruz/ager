@@ -1,6 +1,6 @@
 #[derive(clap::Subcommand)]
 pub enum Command {
-    #[command(about = "Add a file to ager and encrypt it")]
+    #[command(about = "Add a file to ager and encrypt it using post-quantum keys")]
     Add {
         #[arg(help = "File to add, relative to the current directory")]
         path: std::path::PathBuf,
@@ -12,7 +12,10 @@ pub enum Command {
         #[arg(long, help = "Overwrite the local file, discarding local changes")]
         force: bool,
     },
-    #[command(about = "Encrypt all added files, or one selected file")]
+    #[command(
+        about = "Encrypt all added files, or one selected file, using post-quantum keys",
+        after_help = "Requires an AGE-SECRET-KEY-PQ-1 identity. Legacy keys remain usable for decryption.\nUse --reencrypt after configuring PQ keys to replace existing ciphertext.\nOld ciphertext in Git history or copied elsewhere remains vulnerable to future quantum decryption.\nRotate long-lived credentials exposed in those copies separately."
+    )]
     Encrypt {
         #[arg(help = "File to encrypt, relative to the current directory (must already be added)")]
         path: Option<std::path::PathBuf>,
@@ -21,6 +24,11 @@ pub enum Command {
             help = "Overwrite the .age file if both copies changed or no previous state is recorded"
         )]
         force: bool,
+        #[arg(
+            long,
+            help = "Replace each selected PATH.age file even when unchanged; keep plaintext and existing conflict checks"
+        )]
+        reencrypt: bool,
     },
     #[command(hide = true)]
     HookStatus,

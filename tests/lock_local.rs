@@ -38,7 +38,7 @@ fn fixture() -> tempfile::TempDir {
     git(root, &["init"]);
     git(root, &["config", "user.email", "test@example.com"]);
     git(root, &["config", "user.name", "Test"]);
-    let identity = age::x25519::Identity::generate().to_string();
+    let identity = age::pq::Identity::generate().to_string();
     let keys = root.join("config/sops/age");
     fs::create_dir_all(&keys).expect("create identity directory");
     let secret = identity.expose_secret();

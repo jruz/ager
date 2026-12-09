@@ -20,5 +20,6 @@ pub fn run() -> Output {
     Output {
         success: true,
         text: format!("{} {text}\n", env!("CARGO_PKG_NAME")),
+        warnings: Vec::new(),
     }
 }

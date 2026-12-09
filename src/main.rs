@@ -15,6 +15,9 @@ fn main() {
     };
     match result {
         Ok(output) => {
+            for warning in output.warnings {
+                eprintln!("warning: {warning}");
+            }
             print!("{}", output.text);
             if !output.success {
                 std::process::exit(1);
