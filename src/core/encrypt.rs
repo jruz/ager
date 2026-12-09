@@ -2,9 +2,9 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-use crate::core::config;
 use crate::core::repo::Repo;
 use crate::core::selection;
+use crate::core::{config, entry, snapshot};
 use crate::libs::gitignore;
 use crate::libs::identity;
 use crate::libs::lockfile;
@@ -19,6 +19,7 @@ pub enum EntryResult {
 }
 
 pub struct Report {
+    pub ignored_entries: Vec<String>,
     pub legacy_keys: bool,
     pub results: Vec<EntryResult>,
 }
@@ -51,10 +52,13 @@ pub enum Error {
 
     #[error(transparent)]
     Selection(#[from] selection::Error),
+
+    #[error(transparent)]
+    Snapshot(#[from] snapshot::Error),
 }
 
-pub fn protect_files(repo: &Repo, results: &[EntryResult]) -> Result<Vec<String>, Error> {
-    let mut messages = Vec::new();
+fn protect_encrypted_entries(repo: &Repo, results: &[EntryResult]) -> Result<Vec<String>, Error> {
+    let mut ignored_entries = Vec::new();
     for result in results {
         if let EntryResult::Encrypted(entry) = result {
             let added = match gitignore::ensure_gitignored(&repo.gitignore, entry) {
@@ -65,23 +69,17 @@ pub fn protect_files(repo: &Repo, results: &[EntryResult]) -> Result<Vec<String>
                 }
             };
             if added {
-                messages.push(format!("gitignore: {entry}"));
+                let name = entry.clone();
+                ignored_entries.push(name);
             }
             gitignore::ensure_lock_ignored(&repo.root)?;
         }
     }
-    Ok(messages)
+    Ok(ignored_entries)
 }
 
 fn as_recipient(recipient: &age::pq::Recipient) -> &dyn age::Recipient {
     recipient
-}
-
-fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
-    fs::read(path).map_err(|source| Error::Io {
-        path: path.display().to_string(),
-        source,
-    })
 }
 
 pub fn bytes(
@@ -109,110 +107,56 @@ pub fn bytes(
     Ok(buf)
 }
 
-fn encrypt_file(
-    plain_path: &Path,
-    encrypted_path: &Path,
-    recipients: &[age::pq::Recipient],
-) -> Result<(), Error> {
-    let plaintext = read_file(plain_path)?;
-    let buf = bytes(&plaintext, encrypted_path, recipients)?;
-    fs::write(encrypted_path, &buf).map_err(|source| Error::Io {
-        path: encrypted_path.display().to_string(),
-        source,
-    })?;
-    Ok(())
-}
-
 fn encrypt_and_update_lock(
-    entry: &str,
-    plain_path: &Path,
+    name: &str,
+    plaintext: &[u8],
     encrypted_path: &Path,
     recipients: &[age::pq::Recipient],
     lock: &mut lockfile::Lockfile,
 ) -> Result<EntryResult, Error> {
-    encrypt_file(plain_path, encrypted_path, recipients)?;
-    let plain_data = read_file(plain_path)?;
-    let age_data = read_file(encrypted_path)?;
-    let entry_key = entry.to_string();
-    let age_hash = lockfile::compute_hash(&age_data);
-    let plain_hash = lockfile::compute_hash(&plain_data);
-    lock.entries.insert(
-        entry_key,
-        lockfile::EntryHashes {
-            age_hash,
-            plain_hash,
-        },
-    );
-    let name = entry.to_string();
+    let ciphertext = bytes(plaintext, encrypted_path, recipients)?;
+    match fs::write(encrypted_path, &ciphertext) {
+        Ok(()) => {}
+        Err(source) => {
+            let path = encrypted_path.display().to_string();
+            return Err(Error::Io { path, source });
+        }
+    }
+    let hashes = lockfile::hashes(plaintext, &ciphertext);
+    let key = name.to_string();
+    lock.entries.insert(key, hashes);
+    let name = name.to_string();
     let result = EntryResult::Encrypted(name);
     Ok(result)
 }
 
 fn process_entry(
-    entry: &str,
+    name: &str,
     repo: &Repo,
     recipients: &[age::pq::Recipient],
     lock: &mut lockfile::Lockfile,
     force: bool,
     reencrypt: bool,
 ) -> Result<EntryResult, Error> {
-    let plain_path = repo.root.join(entry);
-    if !plain_path.exists() {
-        let name = entry.to_string();
-        let result = EntryResult::PlainNotFound(name);
-        return Ok(result);
-    }
-
-    let encrypted_path = repo.root.join(format!("{entry}.age"));
-    if !encrypted_path.exists() {
-        return encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock);
-    }
-
-    let lock_entry = match lock.entries.get(entry) {
-        Some(hashes) => hashes.clone(),
-        None if force => {
-            return encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock);
+    let plain_path = repo.root.join(name);
+    let encrypted_name = format!("{name}.age");
+    let encrypted_path = repo.root.join(encrypted_name);
+    let saved = lock.entries.get(name);
+    let loaded = snapshot::load(&plain_path, &encrypted_path, saved)?;
+    let decision = entry::decide_encrypt(loaded.state, force, reencrypt);
+    let result_name = name.to_string();
+    let result = match decision {
+        entry::EncryptDecision::Encrypt => {
+            let plaintext = snapshot::read(&plain_path, loaded.plaintext)?;
+            return encrypt_and_update_lock(name, &plaintext, &encrypted_path, recipients, lock);
         }
-        None => {
-            let name = entry.to_string();
-            let result = EntryResult::NoLockEntry(name);
-            return Ok(result);
-        }
+        entry::EncryptDecision::BothChanged => EntryResult::BothChanged(result_name),
+        entry::EncryptDecision::CiphertextChanged => EntryResult::AgeChangedExternally(result_name),
+        entry::EncryptDecision::MissingPlaintext => EntryResult::PlainNotFound(result_name),
+        entry::EncryptDecision::Unchanged => EntryResult::Unchanged(result_name),
+        entry::EncryptDecision::Unrecorded => EntryResult::NoLockEntry(result_name),
     };
-
-    let plain_data = read_file(&plain_path)?;
-    let age_data = read_file(&encrypted_path)?;
-    let current_plain_hash = lockfile::compute_hash(&plain_data);
-    let current_age_hash = lockfile::compute_hash(&age_data);
-    let plain_changed = current_plain_hash != lock_entry.plain_hash;
-    let age_changed = current_age_hash != lock_entry.age_hash;
-
-    match (plain_changed, age_changed) {
-        (false, false) if reencrypt => {
-            encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock)
-        }
-        (false, false) => {
-            let name = entry.to_string();
-            let result = EntryResult::Unchanged(name);
-            Ok(result)
-        }
-        (true, false) => {
-            encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock)
-        }
-        (false, true) => {
-            let name = entry.to_string();
-            let result = EntryResult::AgeChangedExternally(name);
-            Ok(result)
-        }
-        (true, true) if force => {
-            encrypt_and_update_lock(entry, &plain_path, &encrypted_path, recipients, lock)
-        }
-        (true, true) => {
-            let name = entry.to_string();
-            let result = EntryResult::BothChanged(name);
-            Ok(result)
-        }
-    }
+    Ok(result)
 }
 
 pub fn encrypt(
@@ -236,7 +180,9 @@ pub fn encrypt(
     }
 
     lockfile::write(&repo.lockfile, &lock)?;
+    let ignored_entries = protect_encrypted_entries(repo, &results)?;
     Ok(Report {
+        ignored_entries,
         results,
         legacy_keys: recipients.legacy,
     })

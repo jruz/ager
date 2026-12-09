@@ -1,7 +1,5 @@
-use std::fs;
-
-use crate::core::config;
 use crate::core::repo::Repo;
+use crate::core::{config, entry, snapshot};
 use crate::libs::gitignore;
 use crate::libs::lockfile;
 
@@ -43,25 +41,14 @@ pub enum Error {
     #[error(transparent)]
     Gitignore(#[from] gitignore::Error),
 
-    #[error("{path}: {source}")]
-    Io {
-        path: String,
-        source: std::io::Error,
-    },
-
     #[error(transparent)]
     Lockfile(#[from] lockfile::Error),
 
     #[error(transparent)]
     Repo(#[from] crate::core::repo::Error),
-}
 
-fn read_file(root: &std::path::Path, name: &str) -> Result<Vec<u8>, Error> {
-    let path = root.join(name);
-    fs::read(&path).map_err(|source| Error::Io {
-        path: path.display().to_string(),
-        source,
-    })
+    #[error(transparent)]
+    Snapshot(#[from] snapshot::Error),
 }
 
 fn lock_protection(repo: &Repo) -> Result<LockProtection, Error> {
@@ -74,39 +61,27 @@ fn lock_protection(repo: &Repo) -> Result<LockProtection, Error> {
     Ok(LockProtection::Unignored)
 }
 
-fn determine_state(
-    repo: &Repo,
-    entry: &str,
-    lock: &lockfile::Lockfile,
-) -> Result<EntryState, Error> {
-    let plain_exists = repo.root.join(entry).exists();
-    let age_exists = repo.root.join(format!("{entry}.age")).exists();
-
-    match (plain_exists, age_exists) {
-        (false, false) => Ok(EntryState::Missing),
-        (false, true) => Ok(EntryState::NeedsDecrypt),
-        (true, false) => Ok(EntryState::NeedsEncrypt),
-        (true, true) => {
-            let Some(hashes) = lock.entries.get(entry) else {
-                return Ok(EntryState::NoLockEntry);
-            };
-            let plain_data = read_file(&repo.root, entry)?;
-            let age_data = read_file(&repo.root, &format!("{entry}.age"))?;
-            let plain_changed = lockfile::compute_hash(&plain_data) != hashes.plain_hash;
-            let age_changed = lockfile::compute_hash(&age_data) != hashes.age_hash;
-
-            match (plain_changed, age_changed) {
-                (false, false) => Ok(EntryState::Ok),
-                (true, false) => Ok(EntryState::NeedsEncrypt),
-                (false, true) => Ok(EntryState::NeedsDecrypt),
-                (true, true) => Ok(EntryState::Conflict),
-            }
+fn state(snapshot: entry::State) -> EntryState {
+    match snapshot {
+        entry::State::Missing => EntryState::Missing,
+        entry::State::CiphertextOnly | entry::State::Pair(entry::Changes::Ciphertext) => {
+            EntryState::NeedsDecrypt
         }
+        entry::State::PlaintextOnly | entry::State::Pair(entry::Changes::Plaintext) => {
+            EntryState::NeedsEncrypt
+        }
+        entry::State::Pair(entry::Changes::Unrecorded) => EntryState::NoLockEntry,
+        entry::State::Pair(entry::Changes::Unchanged) => EntryState::Ok,
+        entry::State::Pair(entry::Changes::Both) => EntryState::Conflict,
     }
 }
 
 fn entry_status(repo: &Repo, entry: &str, lock: &lockfile::Lockfile) -> Result<Entry, Error> {
-    let state = determine_state(repo, entry, lock)?;
+    let plain_path = repo.root.join(entry);
+    let encrypted_path = repo.root.join(format!("{entry}.age"));
+    let saved = lock.entries.get(entry);
+    let loaded = snapshot::load(&plain_path, &encrypted_path, saved)?;
+    let state = state(loaded.state);
     let gitignored = gitignore::is_ignored_by_git(&repo.root, entry)?;
     let tracked = gitignore::is_tracked_by_git(&repo.root, entry)?;
 

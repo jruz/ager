@@ -20,6 +20,21 @@ if [ \"$1\" = rebase ]; then
 fi
 ";
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Outcome {
+    AlreadyExists,
+    Created,
+}
+
+#[derive(Debug)]
+pub struct Report {
+    pub identity: std::path::PathBuf,
+    pub manifest: Outcome,
+    pub post_merge_hook: Outcome,
+    pub post_rewrite_hook: Outcome,
+    pub pre_commit_hook: Outcome,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -44,10 +59,9 @@ fn resolve_identity(project_identity: Option<&str>) -> Result<std::path::PathBuf
     Ok(canonical)
 }
 
-fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<String, Error> {
+fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<Outcome, Error> {
     if repo.manifest.exists() {
-        let msg = "  \u{2713} ager.yaml (already exists)".to_string();
-        return Ok(msg);
+        return Ok(Outcome::AlreadyExists);
     }
     let display_path = repo::collapse_tilde(identity_path)?;
     let config = config::Config {
@@ -55,16 +69,14 @@ fn create_manifest(repo: &Repo, identity_path: &std::path::Path) -> Result<Strin
         entries: Vec::new(),
     };
     config::write(&repo.manifest, &config)?;
-    let msg = "  \u{2713} ager.yaml".to_string();
-    Ok(msg)
+    Ok(Outcome::Created)
 }
 
-fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {
+fn create_pre_commit_hook(repo: &Repo) -> Result<Outcome, Error> {
     let hooks_dir = repo.root.join(".git/hooks");
     let hook_path = hooks_dir.join("pre-commit");
     if hook_path.exists() {
-        let msg = "  \u{2713} pre-commit hook (already exists)".to_string();
-        return Ok(msg);
+        return Ok(Outcome::AlreadyExists);
     }
     let dir_display = hooks_dir.display().to_string();
     fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
@@ -82,16 +94,14 @@ fn create_pre_commit_hook(repo: &Repo) -> Result<String, Error> {
         path: perms_display,
         source,
     })?;
-    let msg = "  \u{2713} pre-commit hook".to_string();
-    Ok(msg)
+    Ok(Outcome::Created)
 }
 
-fn create_post_merge_hook(repo: &Repo) -> Result<String, Error> {
+fn create_post_merge_hook(repo: &Repo) -> Result<Outcome, Error> {
     let hooks_dir = repo.root.join(".git/hooks");
     let hook_path = hooks_dir.join("post-merge");
     if hook_path.exists() {
-        let msg = "  \u{2713} post-merge hook (already exists)".to_string();
-        return Ok(msg);
+        return Ok(Outcome::AlreadyExists);
     }
     let dir_display = hooks_dir.display().to_string();
     fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
@@ -109,16 +119,14 @@ fn create_post_merge_hook(repo: &Repo) -> Result<String, Error> {
         path: perms_display,
         source,
     })?;
-    let msg = "  \u{2713} post-merge hook".to_string();
-    Ok(msg)
+    Ok(Outcome::Created)
 }
 
-fn create_post_rewrite_hook(repo: &Repo) -> Result<String, Error> {
+fn create_post_rewrite_hook(repo: &Repo) -> Result<Outcome, Error> {
     let hooks_dir = repo.root.join(".git/hooks");
     let hook_path = hooks_dir.join("post-rewrite");
     if hook_path.exists() {
-        let msg = "  \u{2713} post-rewrite hook (already exists)".to_string();
-        return Ok(msg);
+        return Ok(Outcome::AlreadyExists);
     }
     let dir_display = hooks_dir.display().to_string();
     fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
@@ -136,8 +144,7 @@ fn create_post_rewrite_hook(repo: &Repo) -> Result<String, Error> {
         path: perms_display,
         source,
     })?;
-    let msg = "  \u{2713} post-rewrite hook".to_string();
-    Ok(msg)
+    Ok(Outcome::Created)
 }
 
 fn read_project_identity(repo: &Repo) -> Result<Option<String>, Error> {
@@ -148,27 +155,21 @@ fn read_project_identity(repo: &Repo) -> Result<Option<String>, Error> {
     Ok(cfg.identity)
 }
 
-fn protect_lock(repo: &Repo) -> Result<String, Error> {
-    gitignore::ensure_lock_ignored(&repo.root)?;
-    let message = "  \u{2713} ager-lock.yaml ignored (local state only)".to_string();
-    Ok(message)
-}
-
-pub fn init(repo: &Repo) -> Result<String, Error> {
+pub fn init(repo: &Repo) -> Result<Report, Error> {
     let project_identity = read_project_identity(repo)?;
     let identity_ref = project_identity.as_deref();
-    let identity_path = resolve_identity(identity_ref)?;
-    let lines = [
-        format!(
-            "  \u{2713} valid encryption key: {}",
-            identity_path.display()
-        ),
-        create_manifest(repo, &identity_path)?,
-        create_pre_commit_hook(repo)?,
-        create_post_merge_hook(repo)?,
-        create_post_rewrite_hook(repo)?,
-        protect_lock(repo)?,
-    ];
-    let result = lines.join("\n");
-    Ok(result)
+    let identity = resolve_identity(identity_ref)?;
+    let manifest = create_manifest(repo, &identity)?;
+    let pre_commit_hook = create_pre_commit_hook(repo)?;
+    let post_merge_hook = create_post_merge_hook(repo)?;
+    let post_rewrite_hook = create_post_rewrite_hook(repo)?;
+    gitignore::ensure_lock_ignored(&repo.root)?;
+    let report = Report {
+        identity,
+        manifest,
+        post_merge_hook,
+        post_rewrite_hook,
+        pre_commit_hook,
+    };
+    Ok(report)
 }

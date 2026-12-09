@@ -43,6 +43,13 @@ pub fn compute_hash(data: &[u8]) -> String {
     })
 }
 
+pub fn hashes(plaintext: &[u8], ciphertext: &[u8]) -> EntryHashes {
+    EntryHashes {
+        age_hash: compute_hash(ciphertext),
+        plain_hash: compute_hash(plaintext),
+    }
+}
+
 pub fn read(path: &Path) -> Result<Lockfile, Error> {
     if !path.exists() {
         let empty = Lockfile::default();
@@ -71,7 +78,7 @@ pub fn write(path: &Path, lockfile: &Lockfile) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EntryHashes, Lockfile, compute_hash, read, write};
+    use super::{EntryHashes, Lockfile, compute_hash, hashes, read, write};
 
     #[test]
     fn compute_hash_is_deterministic() {
@@ -86,6 +93,13 @@ mod tests {
         let hash1 = compute_hash(b"hello");
         let hash2 = compute_hash(b"world");
         assert_ne!(hash1, hash2);
+    }
+
+    #[test]
+    fn hashes_preserve_both_input_buffers() {
+        let saved = hashes(b"plaintext", b"ciphertext");
+        assert_eq!(saved.plain_hash, compute_hash(b"plaintext"));
+        assert_eq!(saved.age_hash, compute_hash(b"ciphertext"));
     }
 
     #[test]
