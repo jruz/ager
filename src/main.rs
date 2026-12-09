@@ -6,9 +6,11 @@ mod encrypt;
 mod env;
 mod error;
 mod gitignore;
+mod hooks;
 mod identity;
 mod init;
 mod lockfile;
+mod pre_commit;
 mod repo;
 mod selection;
 mod status;
@@ -75,9 +77,9 @@ fn format_status_report(report: &status::StatusReport) -> String {
     lines.join("\n")
 }
 
-fn error_messages(results: &[status::EntryStatus]) -> Vec<String> {
+fn error_messages(results: &[status::EntryStatus], reliable: bool) -> Vec<String> {
     let mut messages = Vec::new();
-    for es in results {
+    for es in results.iter().filter(|_| reliable) {
         match es.state {
             status::EntryState::NeedsEncrypt => {
                 messages.push(format!(
@@ -124,16 +126,64 @@ fn has_failure(results: &[status::EntryStatus]) -> bool {
 }
 
 fn status_output(report: &status::StatusReport) -> (String, i32) {
-    let errors = error_messages(&report.entries);
+    let reliable = report.lock_protection != status::LockProtection::Tracked;
+    let errors = error_messages(&report.entries, reliable);
     let status_output = format_status_report(report);
     let mut lines = vec![status_output];
     for msg in &errors {
         lines.push(format!("\x1b[31merror: {msg}\x1b[0m"));
     }
-    let failed = has_failure(&report.entries);
+    match report.lock_protection {
+        status::LockProtection::Protected => {}
+        status::LockProtection::Tracked => {
+            let message = "error: ager-lock.yaml: tracked by Git; change directions may be unreliable.\nFrom the repository root, append /ager-lock.yaml to .gitignore, then run:\n  git rm --cached -- ager-lock.yaml\nCommit both changes. The local file stays, but pulled hashes are not repaired.\nRestore known local state or choose a copy: forced encryption overwrites .age; forced decryption overwrites plaintext.".to_string();
+            lines.push(message);
+        }
+        status::LockProtection::Unignored => {
+            let message = "error: ager-lock.yaml: not ignored by Git; append /ager-lock.yaml to the root .gitignore and commit that change.".to_string();
+            lines.push(message);
+        }
+    }
+    let failed =
+        has_failure(&report.entries) || report.lock_protection != status::LockProtection::Protected;
     let code = i32::from(failed);
     let output = lines.join("\n");
     (output, code)
+}
+
+fn hook_status_output(repo: &repo::Repo) -> Result<(String, i32), error::Error> {
+    let count = hooks::changed_count(repo)?;
+    if count == 0 {
+        return Ok((String::new(), EXIT_OK));
+    }
+    let noun = if count == 1 { "file" } else { "files" };
+    let notice = format!("{count} ager-tracked {noun} changed; running ager status");
+    let report = status::status(repo)?;
+    let (output, code) = status_output(&report);
+    Ok((format!("{notice}\n{output}"), code))
+}
+
+fn protect_encrypted_files(
+    repo: &repo::Repo,
+    results: &[encrypt::EntryResult],
+) -> Result<Vec<String>, error::Error> {
+    let mut messages = Vec::new();
+    for result in results {
+        if let encrypt::EntryResult::Encrypted(entry) = result {
+            let added = match gitignore::ensure_gitignored(&repo.gitignore, entry) {
+                Ok(added) => added,
+                Err(source) => {
+                    let path = repo.gitignore.display().to_string();
+                    return Err(error::Error::Io { path, source });
+                }
+            };
+            if added {
+                messages.push(format!("gitignore: {entry}"));
+            }
+            gitignore::ensure_lock_ignored(&repo.root)?;
+        }
+    }
+    Ok(messages)
 }
 
 fn run() -> Result<(String, i32), error::Error> {
@@ -212,23 +262,18 @@ fn run() -> Result<(String, i32), error::Error> {
                 })
                 .collect();
 
-            for result in &results {
-                if let encrypt::EntryResult::Encrypted(entry) = result
-                    && gitignore::ensure_gitignored(&repo.gitignore, entry).map_err(|source| {
-                        error::Error::Io {
-                            path: repo.gitignore.display().to_string(),
-                            source,
-                        }
-                    })?
-                {
-                    lines.push(format!("gitignore: {entry}"));
-                }
-            }
+            let ignored = protect_encrypted_files(&repo, &results)?;
+            lines.extend(ignored);
 
             let code = i32::from(has_errors);
             (lines.join("\n"), code)
         }
         cli::Command::Init => (init::init(&repo)?, EXIT_OK),
+        cli::Command::HookStatus => hook_status_output(&repo)?,
+        cli::Command::PreCommit => {
+            let (output, blocked) = pre_commit::check(&repo)?;
+            (output, i32::from(blocked))
+        }
         cli::Command::Status => {
             let report = status::status(&repo)?;
             status_output(&report)
@@ -241,7 +286,9 @@ fn run() -> Result<(String, i32), error::Error> {
 fn main() {
     match run() {
         Ok((msg, code)) => {
-            println!("{msg}");
+            if !msg.is_empty() {
+                println!("{msg}");
+            }
             if code != EXIT_OK {
                 std::process::exit(code);
             }

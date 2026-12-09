@@ -16,6 +16,9 @@ pub enum Error {
     Encrypt(#[from] encrypt::Error),
 
     #[error(transparent)]
+    Gitignore(#[from] gitignore::Error),
+
+    #[error(transparent)]
     Identity(#[from] identity::Error),
 
     #[error("{path}: {source}")]
@@ -99,6 +102,7 @@ fn persist(
 ) -> Result<(), Error> {
     let ignored = gitignore::ensure_gitignored(&repo.gitignore, entry);
     io_result(ignored, &repo.gitignore)?;
+    gitignore::ensure_lock_ignored(&repo.root)?;
     config::write_config(&repo.manifest, cfg)?;
     let encrypted_name = format!("{entry}.age");
     let encrypted_path = repo.root.join(encrypted_name);

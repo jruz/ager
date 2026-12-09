@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::Command;
 
 use age::secrecy::ExposeSecret as _;
@@ -60,7 +61,7 @@ fn write_manifest(dir: &std::path::Path, entries: &[&str]) {
 }
 
 #[test]
-fn init_creates_manifest_and_hook() {
+fn init_creates_manifest_and_hooks() {
     let dir = tempfile::tempdir().expect("tempdir");
     let dir_path = dir.path();
     git_init(dir_path);
@@ -70,10 +71,12 @@ fn init_creates_manifest_and_hook() {
     let has_yaml = contains("\u{2713} ager.yaml");
     let has_pre_commit = contains("\u{2713} pre-commit");
     let has_post_merge = contains("\u{2713} post-merge");
+    let has_post_rewrite = contains("\u{2713} post-rewrite");
     let pred = has_key
         .and(has_yaml)
         .and(has_pre_commit)
-        .and(has_post_merge);
+        .and(has_post_merge)
+        .and(has_post_rewrite);
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("init")
         .current_dir(dir_path)
@@ -90,11 +93,53 @@ fn init_creates_manifest_and_hook() {
     assert!(post_merge_path.exists());
 
     let pre_commit = fs::read_to_string(&pre_commit_path).expect("read");
-    assert!(pre_commit.contains("ager status"));
+    assert!(pre_commit.contains("ager pre-commit"));
     assert!(!pre_commit.contains("ager encrypt"));
 
     let post_merge = fs::read_to_string(&post_merge_path).expect("read");
-    assert!(post_merge.contains("ager status"));
+    assert!(post_merge.contains("ager hook-status"));
+
+    let post_rewrite_path = dir_path.join(".git/hooks/post-rewrite");
+    let post_rewrite = fs::read_to_string(&post_rewrite_path).expect("read");
+    assert!(post_rewrite.contains("ager hook-status"));
+    let permissions = fs::metadata(&post_rewrite_path)
+        .expect("metadata")
+        .permissions();
+    assert_eq!(permissions.mode() & 0o777, 0o755);
+}
+
+#[test]
+fn post_rewrite_reports_status_only_after_rebase() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    git_init(root);
+    let identity = write_identity(root);
+    ager_with_identity(&identity)
+        .arg("init")
+        .current_dir(root)
+        .assert()
+        .success();
+
+    let stub = root.join("ager");
+    fs::write(&stub, "#!/bin/sh\nprintf '%s\\n' \"$*\"\n").expect("write stub");
+    let permissions = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&stub, permissions).expect("chmod stub");
+    let hook = root.join(".git/hooks/post-rewrite");
+
+    Command::new(&hook)
+        .arg("rebase")
+        .env("PATH", root)
+        .current_dir(root)
+        .assert()
+        .success()
+        .stdout("hook-status\n");
+    Command::new(&hook)
+        .arg("amend")
+        .env("PATH", root)
+        .current_dir(root)
+        .assert()
+        .success()
+        .stdout("");
 }
 
 #[test]
@@ -253,10 +298,13 @@ fn init_idempotent() {
     fs::create_dir_all(&hooks_dir).expect("mkdir");
     let pre_commit_path = hooks_dir.join("pre-commit");
     fs::write(&pre_commit_path, "#!/bin/sh\necho existing\n").expect("write");
+    let post_rewrite_path = hooks_dir.join("post-rewrite");
+    fs::write(&post_rewrite_path, "#!/bin/sh\necho existing rewrite\n").expect("write");
 
     let has_yaml = contains("\u{2713} ager.yaml (already exists)");
     let has_hook = contains("\u{2713} pre-commit hook (already exists)");
-    let pred = has_yaml.and(has_hook);
+    let has_rewrite = contains("\u{2713} post-rewrite hook (already exists)");
+    let pred = has_yaml.and(has_hook).and(has_rewrite);
     let mut cmd = ager_with_identity(&identity);
     cmd.arg("init")
         .current_dir(dir_path)
@@ -266,6 +314,8 @@ fn init_idempotent() {
 
     let hook = fs::read_to_string(&pre_commit_path).expect("read");
     assert!(hook.contains("existing"));
+    let rewrite_hook = fs::read_to_string(&post_rewrite_path).expect("read");
+    assert_eq!(rewrite_hook, "#!/bin/sh\necho existing rewrite\n");
 }
 
 #[test]
@@ -493,6 +543,8 @@ fn status_empty_manifest() {
     let dir_path = dir.path();
     git_init(dir_path);
     write_manifest(dir_path, &[]);
+    let gitignore_path = dir_path.join(".gitignore");
+    fs::write(gitignore_path, "/ager-lock.yaml\n").expect("ignore local lock");
 
     ager()
         .arg("status")
@@ -514,6 +566,8 @@ fn status_resolves_home_env_identity() {
     let manifest_path = dir_path.join("ager.yaml");
     fs::write(&manifest_path, config).expect("write config");
 
+    let gitignore_path = dir_path.join(".gitignore");
+    fs::write(gitignore_path, "/ager-lock.yaml\n").expect("ignore local lock");
     let pred = contains(format!("identity: {}", key_path.display()));
     ager()
         .env("HOME", dir_path)
@@ -1235,7 +1289,7 @@ fn status_gitignored_by_folder_pattern() {
         .success();
 
     let gitignore_path = dir_path.join(".gitignore");
-    fs::write(&gitignore_path, "secrets/\n").expect("write gitignore");
+    fs::write(&gitignore_path, "secrets/\n/ager-lock.yaml\n").expect("write gitignore");
 
     let has_name = contains("secrets/key.txt");
     let has_ignored = contains("gitignored");
@@ -1265,7 +1319,7 @@ fn status_gitignored_by_glob_pattern() {
         .success();
 
     let gitignore_path = dir_path.join(".gitignore");
-    fs::write(&gitignore_path, "*.txt\n").expect("write gitignore");
+    fs::write(&gitignore_path, "*.txt\n/ager-lock.yaml\n").expect("write gitignore");
 
     let has_name = contains("secret.txt");
     let has_ignored = contains("gitignored");

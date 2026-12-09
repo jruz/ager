@@ -3,6 +3,23 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process;
 
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("git {operation} failed: {stderr}")]
+    Git { operation: String, stderr: String },
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+
+    #[error(
+        "{path}: could not protect ager-lock.yaml: {source}; earlier writes may remain. Fix .gitignore and run ager init"
+    )]
+    Protection {
+        path: std::path::PathBuf,
+        source: std::io::Error,
+    },
+}
+
 fn read_content(path: &Path) -> Result<String, std::io::Error> {
     match fs::read_to_string(path) {
         Ok(content) => Ok(content),
@@ -23,6 +40,11 @@ pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io:
     if content.lines().any(|line| line == entry) {
         return Ok(false);
     }
+    append_rule(gitignore, &content, entry)?;
+    Ok(true)
+}
+
+fn append_rule(gitignore: &Path, content: &str, entry: &str) -> Result<(), std::io::Error> {
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -31,16 +53,62 @@ pub fn ensure_gitignored(gitignore: &Path, entry: &str) -> Result<bool, std::io:
         writeln!(file)?;
     }
     writeln!(file, "{entry}")?;
-    Ok(true)
+    Ok(())
 }
 
-pub fn is_ignored_by_git(repo_root: &Path, entry: &str) -> Result<bool, std::io::Error> {
+fn git_match(repo_root: &Path, args: &[&str]) -> Result<bool, Error> {
     let output = process::Command::new("git")
-        .args(["check-ignore", "--quiet", entry])
+        .args(args)
         .current_dir(repo_root)
         .output()?;
-    let ignored = output.status.success();
-    Ok(ignored)
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        Some(_) | None => {
+            let operation = args.join(" ");
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            Err(Error::Git { operation, stderr })
+        }
+    }
+}
+
+pub fn is_ignored_by_git(repo_root: &Path, entry: &str) -> Result<bool, Error> {
+    git_match(repo_root, &["check-ignore", "--quiet", "--", entry])
+}
+
+pub fn is_tracked_by_git(repo_root: &Path, entry: &str) -> Result<bool, Error> {
+    git_match(repo_root, &["ls-files", "--error-unmatch", "--", entry])
+}
+
+pub fn is_lock_ignored(repo_root: &Path) -> Result<bool, Error> {
+    git_match(
+        repo_root,
+        &[
+            "check-ignore",
+            "--quiet",
+            "--no-index",
+            "--",
+            "ager-lock.yaml",
+        ],
+    )
+}
+
+pub fn ensure_lock_ignored(repo_root: &Path) -> Result<(), Error> {
+    if !is_lock_ignored(repo_root)? {
+        let gitignore = repo_root.join(".gitignore");
+        if let Err(source) = append_lock_rule(&gitignore) {
+            return Err(Error::Protection {
+                path: gitignore,
+                source,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn append_lock_rule(gitignore: &Path) -> Result<(), std::io::Error> {
+    let content = read_content(gitignore)?;
+    append_rule(gitignore, &content, "/ager-lock.yaml")
 }
 
 #[cfg(test)]
@@ -48,6 +116,22 @@ mod tests {
     use super::ensure_gitignored;
     use std::fs;
     use std::io::Write as _;
+
+    #[test]
+    fn git_failures_are_not_negative_matches() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let ignored = super::is_ignored_by_git(root, "secret.txt");
+        let lock_ignored = super::is_lock_ignored(root);
+        let tracked = super::is_tracked_by_git(root, "ager-lock.yaml");
+        for result in [ignored, lock_ignored, tracked] {
+            assert!(matches!(
+                result,
+                Err(super::Error::Git { operation, stderr })
+                    if !operation.is_empty() && !stderr.is_empty()
+            ));
+        }
+    }
 
     #[test]
     fn ensure_appends_missing_entry() {

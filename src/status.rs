@@ -1,5 +1,4 @@
 use std::fs;
-use std::process;
 
 use crate::config;
 use crate::gitignore;
@@ -23,15 +22,26 @@ pub struct EntryStatus {
     pub tracked: bool,
 }
 
+#[derive(Eq, PartialEq)]
+pub enum LockProtection {
+    Protected,
+    Tracked,
+    Unignored,
+}
+
 pub struct StatusReport {
     pub entries: Vec<EntryStatus>,
     pub identity: Option<String>,
+    pub lock_protection: LockProtection,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
     Config(#[from] config::Error),
+
+    #[error(transparent)]
+    Gitignore(#[from] gitignore::Error),
 
     #[error("{path}: {source}")]
     Io {
@@ -54,17 +64,14 @@ fn read_file(root: &std::path::Path, name: &str) -> Result<Vec<u8>, Error> {
     })
 }
 
-fn is_git_tracked(repo: &Repo, entry: &str) -> Result<bool, Error> {
-    let output = process::Command::new("git")
-        .args(["ls-files", "--error-unmatch", entry])
-        .current_dir(&repo.root)
-        .output()
-        .map_err(|source| Error::Io {
-            path: "git".to_string(),
-            source,
-        })?;
-    let tracked = output.status.success();
-    Ok(tracked)
+fn lock_protection(repo: &Repo) -> Result<LockProtection, Error> {
+    if gitignore::is_tracked_by_git(&repo.root, "ager-lock.yaml")? {
+        return Ok(LockProtection::Tracked);
+    }
+    if gitignore::is_lock_ignored(&repo.root)? {
+        return Ok(LockProtection::Protected);
+    }
+    Ok(LockProtection::Unignored)
 }
 
 fn determine_state(
@@ -100,12 +107,8 @@ fn determine_state(
 
 fn entry_status(repo: &Repo, entry: &str, lock: &lockfile::Lockfile) -> Result<EntryStatus, Error> {
     let state = determine_state(repo, entry, lock)?;
-    let gitignored =
-        gitignore::is_ignored_by_git(&repo.root, entry).map_err(|source| Error::Io {
-            path: "git".to_string(),
-            source,
-        })?;
-    let tracked = is_git_tracked(repo, entry)?;
+    let gitignored = gitignore::is_ignored_by_git(&repo.root, entry)?;
+    let tracked = gitignore::is_tracked_by_git(&repo.root, entry)?;
 
     Ok(EntryStatus {
         entry: entry.to_string(),
@@ -131,6 +134,7 @@ pub fn status(repo: &Repo) -> Result<StatusReport, Error> {
     let cfg = config::read_operational_config(&repo.manifest)?;
     let identity_ref = cfg.identity.as_deref();
     let identity = identity_display(identity_ref)?;
+    let lock_protection = lock_protection(repo)?;
     let lock = lockfile::read_lockfile(&repo.lockfile)?;
 
     let entries = cfg
@@ -139,5 +143,9 @@ pub fn status(repo: &Repo) -> Result<StatusReport, Error> {
         .map(|entry| entry_status(repo, entry, &lock))
         .collect::<Result<Vec<EntryStatus>, Error>>()?;
 
-    Ok(StatusReport { entries, identity })
+    Ok(StatusReport {
+        entries,
+        identity,
+        lock_protection,
+    })
 }

@@ -15,7 +15,7 @@ flowchart TD
     CheckPlain -->|yes| Collision{ciphertext exists?}
     Collision -->|yes| ErrCollision[/error: ciphertext already exists; no files changed/]
     Collision -->|no| Prepare[reject .age source; read plaintext and lock; load identity; encrypt in memory]
-    Prepare --> Gitignore[1. ensure plaintext ignored]
+    Prepare --> Gitignore[1. ensure plaintext ignored; check effective lock ignore rule and append root rule if needed; never untrack]
     Gitignore --> AddEntry[2. save manifest preserving identity and unrelated entries]
     AddEntry --> Encrypt[3. create ciphertext exclusively; never overwrite]
     Encrypt --> UpdateHash[4. save hashes preserving unrelated lock records]

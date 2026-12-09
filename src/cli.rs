@@ -22,14 +22,28 @@ pub enum Command {
         )]
         force: bool,
     },
-    #[command(about = "Set up ager in this Git repository")]
+    #[command(hide = true)]
+    HookStatus,
+    #[command(
+        about = "Set up ager in this Git repository",
+        after_help = "Also ignores ager-lock.yaml. Safe to rerun; existing files are preserved."
+    )]
     Init,
-    #[command(about = "Show file encryption status")]
+    #[command(hide = true)]
+    PreCommit,
+    #[command(
+        about = "Show file encryption status",
+        after_help = "Read-only. Returns 1 if files need attention or local lock state is not protected."
+    )]
     Status,
 }
 
 #[derive(clap::Parser)]
-#[command(about = "Manage age-encrypted files in a Git repository", version = crate::version::clap_version())]
+#[command(
+    about = "Manage age-encrypted files in a Git repository",
+    version = crate::version::clap_version(),
+    after_help = "Commit .age files and ager.yaml, not plaintext or ager-lock.yaml.\nThe lockfile records local state; sharing it can misidentify changes after a pull."
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,

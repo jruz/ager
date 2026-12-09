@@ -31,13 +31,13 @@ ager status
 
 ## Commands
 
-| Command | Description |
-|---------|-------------|
-| `ager init` | Initialize ager in the current git repo |
-| `ager add PATH` | Register, encrypt, and gitignore one plaintext file |
-| `ager encrypt [PATH]` | Encrypt all configured files or one monitored plaintext path |
+| Command               | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `ager init`           | Initialize ager in the current git repo                                      |
+| `ager add PATH`       | Register, encrypt, and gitignore one plaintext file                          |
+| `ager encrypt [PATH]` | Encrypt all configured files or one monitored plaintext path                 |
 | `ager decrypt [PATH]` | Decrypt all configured files or one monitored plaintext path or `.age` alias |
-| `ager status` | Show encryption status of all entries |
+| `ager status`         | Show encryption status of all entries                                        |
 
 ### Select one file
 
@@ -60,19 +60,20 @@ ager decrypt secrets/api-key.txt.age
 ## How it works
 
 - `ager.yaml` lists files to encrypt and an optional identity path
-- `ager-lock.yaml` stores SHA256 hashes of both plaintext and `.age` files
+- `ager-lock.yaml` stores this checkout's SHA256 baseline for detecting which copy changed
 - On encrypt/decrypt, ager compares current file hashes against the lockfile to determine what changed
-- Plaintext files are added to `.gitignore` automatically
+- Unecrypted files are added to `.gitignore` automatically
+- Commit `.age` files and `ager.yaml`, never plaintext or `ager-lock.yaml`
 
 ### Change detection
 
 Both `encrypt` and `decrypt` use a four-way hash comparison:
 
-| Plain | .age | encrypt | decrypt |
-|-------|------|---------|---------|
-| same | same | skip | skip |
-| changed | same | encrypt | error: run encrypt |
-| same | changed | error: run decrypt | decrypt |
+| Plain        | .age         | encrypt            | decrypt            |
+| ------------ | ------------ | ------------------ | ------------------ |
+| same         | same         | skip               | skip               |
+| changed      | same         | encrypt            | error: run encrypt |
+| same         | changed      | error: run decrypt | decrypt            |
 | both changed | both changed | error: use --force | error: use --force |
 
 ## Config
@@ -80,7 +81,7 @@ Both `encrypt` and `decrypt` use a four-way hash comparison:
 ### ager.yaml
 
 ```yaml
-identity: /path/to/age/keys.txt  # optional, defaults to sops key location
+identity: /path/to/age/keys.txt # optional, defaults to sops key location
 entries:
   - .env
   - secrets/api-key.txt
@@ -91,5 +92,3 @@ entries:
 1. `identity` field in `ager.yaml` (project-level)
 2. `$XDG_CONFIG_HOME/sops/age/keys.txt`
 3. `~/.config/sops/age/keys.txt`
-
-Home-relative identity paths must use `~/...` or `$HOME/...`; `home/...` is a relative path.

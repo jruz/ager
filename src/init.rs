@@ -2,21 +2,31 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 
 use crate::config;
+use crate::gitignore;
 use crate::repo;
 use crate::repo::Repo;
 
 const PRE_COMMIT_HOOK: &str = "#!/bin/sh
-ager status
+ager pre-commit
 ";
 
 const POST_MERGE_HOOK: &str = "#!/bin/sh
-ager status
+ager hook-status
+";
+
+const POST_REWRITE_HOOK: &str = "#!/bin/sh
+if [ \"$1\" = rebase ]; then
+    ager hook-status
+fi
 ";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
     Config(#[from] config::Error),
+
+    #[error(transparent)]
+    Gitignore(#[from] gitignore::Error),
 
     #[error("{path}: {source}")]
     Io {
@@ -103,12 +113,45 @@ fn create_post_merge_hook(repo: &Repo) -> Result<String, Error> {
     Ok(msg)
 }
 
+fn create_post_rewrite_hook(repo: &Repo) -> Result<String, Error> {
+    let hooks_dir = repo.root.join(".git/hooks");
+    let hook_path = hooks_dir.join("post-rewrite");
+    if hook_path.exists() {
+        let msg = "  \u{2713} post-rewrite hook (already exists)".to_string();
+        return Ok(msg);
+    }
+    let dir_display = hooks_dir.display().to_string();
+    fs::create_dir_all(&hooks_dir).map_err(|source| Error::Io {
+        path: dir_display,
+        source,
+    })?;
+    let write_display = hook_path.display().to_string();
+    fs::write(&hook_path, POST_REWRITE_HOOK).map_err(|source| Error::Io {
+        path: write_display,
+        source,
+    })?;
+    let perms_display = hook_path.display().to_string();
+    let perms = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&hook_path, perms).map_err(|source| Error::Io {
+        path: perms_display,
+        source,
+    })?;
+    let msg = "  \u{2713} post-rewrite hook".to_string();
+    Ok(msg)
+}
+
 fn read_project_identity(repo: &Repo) -> Result<Option<String>, Error> {
     if !repo.manifest.exists() {
         return Ok(None);
     }
     let cfg = config::read_config(&repo.manifest)?;
     Ok(cfg.identity)
+}
+
+fn protect_lock(repo: &Repo) -> Result<String, Error> {
+    gitignore::ensure_lock_ignored(&repo.root)?;
+    let message = "  \u{2713} ager-lock.yaml ignored (local state only)".to_string();
+    Ok(message)
 }
 
 pub fn init(repo: &Repo) -> Result<String, Error> {
@@ -123,6 +166,8 @@ pub fn init(repo: &Repo) -> Result<String, Error> {
         create_manifest(repo, &identity_path)?,
         create_pre_commit_hook(repo)?,
         create_post_merge_hook(repo)?,
+        create_post_rewrite_hook(repo)?,
+        protect_lock(repo)?,
     ];
     let result = lines.join("\n");
     Ok(result)

@@ -41,6 +41,10 @@ flowchart TD
     CheckForce -->|yes| Encrypt4[encrypt plain → .age]
     Encrypt4 --> UpdateHash4[update plain_hash + age_hash]
 
+    UpdateHash1 & UpdateHash2 & UpdateHash3 & UpdateHash4 --> SaveLock[save local lock hashes after processing entries]
+    SaveLock --> Ignores[for successful encryption only: ignore plaintext and ensure effective root lock protection; never untrack]
+    Ignores -->|write failure| Partial[/error: ciphertext and hashes may already be saved; repair gitignore then run ager init/]
+
     classDef ok fill:#a6e3a1,color:#1e1e2e,stroke:#1e1e2e
     classDef action fill:#f9e2af,color:#1e1e2e,stroke:#1e1e2e
     classDef error fill:#f38ba8,color:#1e1e2e,stroke:#1e1e2e

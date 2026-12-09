@@ -3,6 +3,15 @@ title: Status
 ---
 
 flowchart TD
+    Repository([ager status; read-only]) --> Tracked{lock path tracked by Git?}
+    Tracked -->|yes| Baseline[/exit 1: unreliable local baseline; withhold per-entry recovery advice; show repository-root migration and baseline recovery guidance/]
+    Tracked -->|no| Ignored{lock effectively ignored, even if absent?}
+    Ignored -->|no| Unsafe[/exit 1: append root lock ignore rule; commit ciphertext and configuration, never plaintext or lock state/]
+    Ignored -->|yes| Protected[local lock protected]
+    Tracked & Ignored -->|Git execution failure| GitError[/fatal error; do not treat failure as a negative match/]
+    Baseline & Unsafe & Protected --> Entries{manifest has entries?}
+    Entries -->|no| Empty[show empty table; keep repository-level exit status]
+    Entries -->|yes| Start
     Start([entry in ager.yaml]) --> CheckPlain{plain exists?}
 
     CheckPlain -->|no| CheckAgeNo{.age exists?}
@@ -30,4 +39,4 @@ flowchart TD
 
     class Ok ok
     class NeedsEncrypt,NeedsEncrypt2,NeedsDecrypt,NeedsDecrypt2 action
-    class ErrConflict,ErrNoHash,ErrMissing error
+    class ErrConflict,ErrNoHash,ErrMissing,Baseline,Unsafe,GitError error

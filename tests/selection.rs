@@ -442,7 +442,10 @@ fn selection_preserves_original_manifest_key_and_ignore_scope() {
     assert_selected_hashes(&fixture, "./secret.txt");
     assert!(!lock(&fixture).entries.contains_key("secret.txt"));
     assert!(!lock(&fixture).entries.contains_key("missing.txt"));
-    assert_eq!(read(&fixture, ".gitignore"), b"secret.txt\n");
+    assert_eq!(
+        read(&fixture, ".gitignore"),
+        b"secret.txt\n/ager-lock.yaml\n"
+    );
     let root = fixture.directory.path();
     let ignored = Command::new("git")
         .args(["check-ignore", "--quiet", "--", "secret.txt"])
@@ -695,7 +698,10 @@ fn only_successful_selected_encryption_adds_ignore_rules() {
         .args(["encrypt", "--force", "secret.txt"])
         .assert()
         .code(EXIT_OK);
-    assert_eq!(read(&fixture, ".gitignore"), b"secret.txt\n");
+    assert_eq!(
+        read(&fixture, ".gitignore"),
+        b"secret.txt\n/ager-lock.yaml\n"
+    );
     let root = fixture.directory.path();
     let output = Command::new("git")
         .args(["check-ignore", "--quiet", "--", "secret.txt"])
@@ -749,7 +755,7 @@ fn add_registers_only_selected_file_and_roundtrips_from_nested_directory() {
     assert_selected_hashes(&fixture, "secrets/my key.txt");
     assert_eq!(
         read(&fixture, ".gitignore"),
-        b"secret.txt\nother.txt\nsecrets/my key.txt\n"
+        b"secret.txt\nother.txt\nsecrets/my key.txt\n/ager-lock.yaml\n"
     );
     let output = Command::new("git")
         .args(["check-ignore", "--quiet", "--", "secrets/my key.txt"])
@@ -904,7 +910,10 @@ fn add_write_failure_reports_partial_state_and_can_be_retried() {
         .stderr(retry);
     assert_eq!(read(&fixture, "ager.yaml"), before);
     assert_eq!(read(&fixture, "secret.txt"), b"retained plaintext");
-    assert_eq!(read(&fixture, ".gitignore"), b"secret.txt\n");
+    assert_eq!(
+        read(&fixture, ".gitignore"),
+        b"secret.txt\n/ager-lock.yaml\n"
+    );
     assert!(!root.join("secret.txt.age").exists());
     assert!(!root.join("ager-lock.yaml").exists());
     let writable = fs::Permissions::from_mode(0o644);
@@ -914,7 +923,10 @@ fn add_write_failure_reports_partial_state_and_can_be_retried() {
         .assert()
         .code(EXIT_OK);
     assert_selected_hashes(&fixture, "secret.txt");
-    assert_eq!(read(&fixture, ".gitignore"), b"secret.txt\n");
+    assert_eq!(
+        read(&fixture, ".gitignore"),
+        b"secret.txt\n/ager-lock.yaml\n"
+    );
 }
 
 #[test]
