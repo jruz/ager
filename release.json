@@ -1,0 +1,21 @@
+{
+  "version": "0.1.3",
+  "platforms": {
+    "x86_64-linux": {
+      "asset": "ager-unknown-linux-musl-x86_64",
+      "hash": "sha256-YWfXPAPzPoNYob4tqPxvHlJ62u/84HiyeLyoyrQ1BE0="
+    },
+    "aarch64-linux": {
+      "asset": "ager-unknown-linux-musl-aarch64",
+      "hash": "sha256-FGkRmzJ7n8X9gGspG5M79CQ9D/rY0JgHU2kdKQeq0A4="
+    },
+    "x86_64-darwin": {
+      "asset": "ager-apple-darwin-x86_64",
+      "hash": "sha256-8+DcjJZwqMcgg2OYz5rJxbmHzXrBEUZF03+oOncuzYw="
+    },
+    "aarch64-darwin": {
+      "asset": "ager-apple-darwin-aarch64",
+      "hash": "sha256-hL1nr3h8/3gBZ4Jkmm3kzwzTEeb5H7wRX1b4gNgCcFo="
+    }
+  }
+}
