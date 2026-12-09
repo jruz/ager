@@ -61,6 +61,30 @@ fn write_manifest(dir: &std::path::Path, entries: &[&str]) {
 }
 
 #[test]
+fn version_flags_work_outside_git_and_preserve_build_metadata() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let expected = concat!(
+        "ager \nversion: ",
+        env!("CARGO_PKG_VERSION"),
+        "\nrevision: ",
+        env!("REVISION"),
+        "\nbuild-time: ",
+        env!("BUILD_TIME"),
+        "\n",
+    );
+    let directory = dir.path();
+    for flag in ["--version", "-V"] {
+        ager()
+            .arg(flag)
+            .current_dir(directory)
+            .assert()
+            .success()
+            .stdout(expected)
+            .stderr("");
+    }
+}
+
+#[test]
 fn init_creates_manifest_and_hooks() {
     let dir = tempfile::tempdir().expect("tempdir");
     let dir_path = dir.path();

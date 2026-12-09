@@ -5,12 +5,15 @@ edition = "2024"
 
 [dependencies]
 age = "0.12.1"
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "=4.6.10", features = ["derive"] }
 comfy-table = "8.0.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_yaml = "0.9.34"
 sha2 = "0.11.1"
 thiserror = "2.0.21"
+
+[build-dependencies]
+thiserror = "=2.0.21"
 
 [lints.rust]
 future_incompatible = "forbid"
@@ -36,36 +39,53 @@ arithmetic_side_effects = "allow"
 blanket_clippy_restriction_lints = "allow"
 cargo_common_metadata = "allow"
 error_impl_error = "allow"
+exhaustive_enums = "allow"
 exhaustive_structs = "allow"
 expect_used = "allow"
 implicit_return = "allow"
 missing_const_for_fn = "allow"
+missing_inline_in_public_items = "allow"
 missing_docs_in_private_items = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
+missing_trait_methods = "allow"
 mod_module_files = "allow"
 multiple_crate_versions = "allow"
 option_if_let_else = "allow"
 pattern_type_mismatch = "allow"
 question_mark_used = "allow"
+rest_pattern_accessible_field = "allow"
 separated_literal_suffix = "allow"
 shadow_reuse = "allow"
 single_call_fn = "allow"
 std_instead_of_alloc = "allow"
 std_instead_of_core = "allow"
 str_to_string = "allow"
-struct_excessive_bools = "allow"
 print_stderr = "allow"
 print_stdout = "allow"
+struct_excessive_bools = "allow"
 tests_outside_test_module = "allow"
 
-# this project
-
-[profile.release]
-codegen-units = 1
-lto = true
+# project entries below, everything above is managed by template-sync
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
 predicates = "3.1.4"
 tempfile = "3.27.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.fast]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+incremental = true
