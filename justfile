@@ -132,20 +132,14 @@ mermaid-preview:
 # ──────────────── RELEASE
 
 release-build TARGET:
-    nu scripts/release-build.nu {{ TARGET }}
+    nu scripts/build.nu {{ TARGET }} release
 
 release-build-all:
-    nu scripts/release-build.nu all
+    nu scripts/build.nu all release
 
-release-upload TAG:
-    sandbox bun scripts/release-upload.ts {{ TAG }}
-
-release-bump VERSION:
-    nu scripts/release-bump.nu {{ VERSION }}
-
-release-delete TAG:
-    git tag --delete {{ TAG }}
-    sandbox bun scripts/release-delete.ts {{ TAG }}
+[positional-arguments]
+release +ARGS:
+    nu scripts/release.nu "$@"
 
 # ──────────────── SANDBOX
 

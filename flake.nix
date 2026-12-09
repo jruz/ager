@@ -101,12 +101,14 @@
             chromium
             deadnix
             fd
+            gh
             git
             just
             mermaid-cli
             nixfmt
             nu-lint
             nushell
+            podman
             sandbox
             statix
             woodpecker-cli

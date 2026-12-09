@@ -1,0 +1,28 @@
+{
+  "review": [
+    ".cargo/config.toml",
+    ".githooks/",
+    ".just/",
+    ".oxfmtrc.json",
+    ".tools/",
+    "Dockerfile.rust",
+    "LICENSE",
+    "build.rs",
+    "flake.lock",
+    "flake.nix",
+    "renovate.json",
+    "rust-toolchain.toml",
+    "scripts/architecture-check.nu",
+    "scripts/architecture-check.test.nu",
+    "scripts/nushell-test.nu",
+    "scripts/nushell-test.test.nu",
+    "scripts/sandbox.nu",
+    "src/commands/version.rs",
+    "src/utils/output.rs",
+    ".gitignore",
+    "Cargo.toml",
+    "justfile"
+  ],
+  "revision": "7d2e1c722fc7553892b7b79c7667327e988a860e",
+  "template": "jruz/template-rs"
+}
